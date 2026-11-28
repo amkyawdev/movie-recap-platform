@@ -1,0 +1,46 @@
+# =====================================================================
+# Wrangler configuration EXAMPLE.
+# Copy to `wrangler.toml` (gitignored) and fill account_id + bindings.
+# NEVER commit real credentials.
+# =====================================================================
+name = "movie-recap-platform-worker"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[observability]
+enabled = true
+
+# --- Bindings -----------------------------------------------------------------
+# Cloudflare does NOT interpolate secrets in toml, so reference them via
+# `wrangler secret put <NAME>`; the names must match Env properties below.
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[[r2_buckets]]
+binding = "RESOURCES"
+bucket_name = "movie-recap-resources"
+
+# Neon + secrets must be set with:
+#   wrangler secret put AUTH_TOKEN_SIGNING_SECRET
+#   wrangler secret put AUTH_REFRESH_SIGNING_SECRET
+#   wrangler secret put DATABASE_URL
+#   wrangler secret put TELEGRAM_BOT_TOKEN
+#   wrangler secret put TELEGRAM_WEBHOOK_SECRET
+#   wrangler secret put EMAIL_PROVIDER
+#   wrangler secret put RESEND_API_KEY    (if email provider = resend)
+#   wrangler secret put AI_INFERENCE_BASE_URL
+#   wrangler secret put AI_INFERENCE_API_KEY
+#   wrangler secret put AI_JOB_CALLBACK_SECRET
+
+# --- Scheduled jobs (e.g. reconciliation of expired sessions) ----
+[triggers]
+crons = ["0 * * * *"]
+
+# --- Environment contracts (documentation only) -------------------------------
+# [vars]
+# ACCESS_TOKEN_TTL_SECONDS = "900"
+# REFRESH_TOKEN_TTL_SECONDS = "2592000"
+# EMAIL_FROM = "Movie Recap <noreply@example.com>"
+# DEFAULT_FEATURE_FLAGS = "{\"email_otp_enabled\":\"true\"}"
