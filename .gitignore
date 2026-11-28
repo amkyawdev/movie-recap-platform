@@ -1,0 +1,43 @@
+# --- Android / Gradle ---
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+app/release/
+*.keystore
+*.jks
+
+# --- Node / npm ---
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# --- Cloudflare / wrangler ---
+.wrangler/
+.dev.vars
+wrangler.toml
+**/*.env
+
+# --- Env / secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+google-services.json
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Agent workspace state
+.openhands/

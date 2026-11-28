@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="color-scheme" content="dark" />
+  <title>Movie Recap — Live Preview</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #050505; overflow: hidden;
+      font-family: -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+      color: #f5f5f5;
+    }
+    #stage { position: fixed; inset: 0; }
+    #canvas { width: 100%; height: 100%; display: block; }
+    #hud {
+      position: fixed; left: 12px; right: 12px; bottom: 12px;
+      display: none; align-items: center; gap: 8px;
+      background: rgba(10,10,10,.72); border: 1px solid rgba(255,23,68,.35);
+      border-radius: 12px; padding: 8px 10px; backdrop-filter: blur(6px);
+    }
+    #hud.visible { display: flex; }
+    #progress { flex: 1; accent-color: #ff1744; height: 18px; }
+    #time { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .8; }
+    #status {
+      position: fixed; top: 12px; left: 12px; font-size: 12px; opacity: .8;
+      background: rgba(10,10,10,.6); border-radius: 8px; padding: 6px 10px;
+    }
+    #subtitles {
+      position: fixed; left: 0; right: 0; bottom: 84px;
+      text-align: center; font-size: clamp(14px, 4.4vw, 24px);
+      line-height: 1.25; text-shadow: 0 1px 2px #000, 0 0 12px #000;
+      padding: 0 24px; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="canvas"></canvas></div>
+  <div id="status">preview idle</div>
+  <div id="subtitles"></div>
+  <div id="hud">
+    <span id="time">0:00</span>
+    <input id="progress" type="range" min="0" max="0" value="0" aria-label="progress" />
+  </div>
+
+  <!-- Three.js is vendored/loaded by the Android WebView from a local asset.
+       The WebView is offline; no remote CDN is fetched. -->
+  <script src="vendor/three.min.js"></script>
+  <script src="timeline.js"></script>
+  <script src="effects.js"></script>
+  <script src="scene-manager.js"></script>
+  <script src="subtitle-renderer.js"></script>
+  <script src="audio-sync.js"></script>
+  <script src="renderer.js"></script>
+  <script src="preview-bridge.js"></script>
+</body>
+</html>

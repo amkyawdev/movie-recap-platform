@@ -1,0 +1,124 @@
+package com.movierecap.platform.auth
+
+import com.movierecap.platform.core.network.BackendClient
+import com.movierecap.platform.core.network.Json
+import com.movierecap.platform.core.network.StoredTokens
+import com.movierecap.platform.core.network.TokenStore
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * AuthRepository: email-OTP registration/login, refresh rotation, session
+ * management and Telegram pairing-code generation. All credentials are handled
+ * by the backend; the device only ever holds access + rotating refresh tokens.
+ */
+class AuthRepository(
+    private val client: BackendClient,
+    private val tokenStore: TokenStore,
+) {
+    // ---- OTP ---------------------------------------------------------------
+    suspend fun requestOtp(email: String): OtpResponse {
+        val res = client.post("/auth/register", Json.json.encodeToString(OtpRequest(email)))
+        res.use { body ->
+            return Json.json.decodeFromString<OtpResponse>(body.body!!.string())
+        }
+    }
+
+    suspend fun verifyOtp(email: String, code: String, deviceId: String, deviceName: String?): AuthResult {
+        val res = client.post(
+            "/auth/verify-otp",
+            Json.json.encodeToString(OtpVerifyRequest(email, code, deviceId, deviceName)),
+        )
+        res.use { body ->
+            val result = Json.json.decodeFromString<AuthResult>(body.body!!.string())
+            tokenStore.save(
+                StoredTokens(
+                    accessToken = result.accessToken,
+                    refreshToken = result.refreshToken,
+                ),
+            )
+            client.setAccessToken(result.accessToken)
+            return result
+        }
+    }
+
+    // ---- Session lifecycle ---------------------------------------------------
+    /** Rotate the stored refresh token; returns true if a new access token was issued. */
+    suspend fun refreshCurrentSession(): Boolean {
+        val refresh = tokenStore.tokens.first().refreshToken ?: return false
+        val res = runCatching {
+            client.post("/auth/refresh", Json.json.encodeToString(RefreshRequest(refresh)))
+        }.getOrElse { return false }
+        res.use { body ->
+            if (!res.isSuccessful) {
+                tokenStore.clear()
+                client.setAccessToken(null)
+                return false
+            }
+            val result = Json.json.decodeFromString<AuthResult>(body.body!!.string())
+            tokenStore.save(
+                StoredTokens(
+                    accessToken = result.accessToken,
+                    refreshToken = result.refreshToken,
+                ),
+            )
+            client.setAccessToken(result.accessToken)
+            return true
+        }
+    }
+
+    suspend fun logout() {
+        val refresh = tokenStore.tokens.first().refreshToken
+        if (refresh != null) {
+            runCatching {
+                client.post("/auth/logout", Json.json.encodeToString(RefreshRequest(refresh)))
+            }
+        }
+        tokenStore.clear()
+        client.setAccessToken(null)
+    }
+
+    suspend fun logoutAll() {
+        runCatching { client.post("/auth/logout-all") }
+    }
+
+    suspend fun me(): AppUser? {
+        val res = client.get("/auth/me")
+        res.use { body ->
+            val payload = kotlinx.serialization.json.Json.parseToJsonElement(body.body!!.string())
+            val userElement = payload.jsonObject["user"] ?: return null
+            return Json.json.decodeFromJsonElement(AppUser.serializer(), userElement)
+        }
+    }
+
+    suspend fun sessionStatus(): AccountStatusResponse? {
+        return runCatching {
+            val res = client.get("/auth/account-status")
+            res.use { body ->
+                Json.json.decodeFromString<AccountStatusResponse>(body.body!!.string())
+            }
+        }.getOrNull()
+    }
+
+    suspend fun sessions(): List<SessionInfo> {
+        val res = client.get("/auth/sessions")
+        res.use { body ->
+            return Json.json.decodeFromString<SessionsResponse>(body.body!!.string()).sessions
+        }
+    }
+
+    suspend fun revokeSession(sessionId: String) {
+        client.delete("/auth/sessions/$sessionId")
+    }
+
+    suspend fun generatePairingCode(): PairingCodeResponse {
+        val res = client.post("/pairing")
+        res.use { body ->
+            return Json.json.decodeFromString<PairingCodeResponse>(body.body!!.string())
+        }
+    }
+
+    /** Whether a valid session is present locally (access token non-null). */
+    suspend fun hasSession(): Boolean = client.accessToken != null
+}
