@@ -1,0 +1,88 @@
+package com.movierecap.platform.di
+
+import android.content.Context
+import androidx.work.WorkManager
+import com.movierecap.platform.ai.AiClient
+import com.movierecap.platform.auth.AuthRepository
+import com.movierecap.platform.bootstrap.BootstrapManager
+import com.movierecap.platform.core.network.BackendClient
+import com.movierecap.platform.core.network.DeviceInfo
+import com.movierecap.platform.core.network.TokenStore
+import com.movierecap.platform.downloader.FileIntegrityVerifier
+import com.movierecap.platform.downloader.ResourceCleanupManager
+import com.movierecap.platform.downloader.ResourceDownloadManager
+import com.movierecap.platform.downloader.ResourceInstaller
+import com.movierecap.platform.downloader.ResourceManager
+import com.movierecap.platform.downloader.ResourceManifestClient
+import com.movierecap.platform.downloader.ResourceRegistry
+import com.movierecap.platform.downloader.ResourceVersionManager
+import com.movierecap.platform.editor.engine.VideoExportPipeline
+import com.movierecap.platform.editor.livepreview.PreviewTimelineRepository
+import com.movierecap.platform.flags.FeatureFlags
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+
+/**
+ * Manual dependency container (no DI framework) — matches the project's style.
+ * Wires shared singletons; the Android ViewModel factory and WorkManager
+ * retrieve dependencies through [com.movierecap.platform.MovieRecapApp.container].
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    // Network / auth --------------------------------------------------------
+    val tokenStore = TokenStore(appContext)
+    val deviceId: String = DeviceInfo.deviceId(appContext)
+    val deviceName: String = DeviceInfo.deviceName(appContext)
+
+    val backendClient = BackendClient(tokenStore)
+    val authRepository = AuthRepository(backendClient, tokenStore)
+
+    init {
+        // Wire the 401-refresh hook once AuthRepository exists.
+        backendClient.refreshHook = { authRepository.refreshCurrentSession() }
+        // Restore the in-memory access token from disk on cold start.
+        applicationScope.launch {
+            val stored = tokenStore.tokens.first()
+            backendClient.accessToken = stored.accessToken
+        }
+    }
+
+    // Resources ---------------------------------------------------------------
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .build()
+
+    private val resourceManifestClient = ResourceManifestClient(backendClient)
+    private val registry = ResourceRegistry(appContext)
+    val resourceDownloadManager = ResourceDownloadManager(
+        appContext,
+        httpClient,
+        FileIntegrityVerifier(),
+        ResourceInstaller(registry),
+        registry,
+    )
+    val resourceManager = ResourceManager(
+        appContext,
+        resourceManifestClient,
+        resourceDownloadManager,
+        ResourceVersionManager(registry),
+        registry,
+        ResourceCleanupManager(appContext),
+        WorkManager.getInstance(appContext),
+    )
+    val bootstrapManager = BootstrapManager(appContext, resourceManager)
+
+    // Features -----------------------------------------------------------------
+    val featureFlags = FeatureFlags()
+    val aiClient = AiClient(backendClient)
+    val previewTimelineRepository = PreviewTimelineRepository()
+    val exportPipeline = VideoExportPipeline()
+}
