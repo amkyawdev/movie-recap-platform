@@ -20,7 +20,7 @@ class AiClient(private val client: BackendClient) {
         }
         val res = client.post("/ai/jobs", Json.json.encodeToString(request))
         res.use { body ->
-            return Json.json.decodeFromString<JobResponse>(body.body()!!.string()).job
+            return Json.json.decodeFromString<JobResponse>(body.body!!.string()).job
                 ?: throw IllegalStateException("create job returned no job")
         }
     }
@@ -28,21 +28,21 @@ class AiClient(private val client: BackendClient) {
     suspend fun listJobs(): List<AiJob> {
         val res = client.get("/ai/jobs")
         res.use { body ->
-            return Json.json.decodeFromString<JobsResponse>(body.body()!!.string()).jobs
+            return Json.json.decodeFromString<JobsResponse>(body.body!!.string()).jobs
         }
     }
 
     suspend fun getJob(id: String): AiJob? {
         val res = client.get("/ai/jobs/$id")
         res.use { body ->
-            return Json.json.decodeFromString<JobResponse>(body.body()!!.string()).job
+            return Json.json.decodeFromString<JobResponse>(body.body!!.string()).job
         }
     }
 
     suspend fun cancel(id: String): AiJob? {
         val res = client.post("/ai/jobs/$id/cancel")
         res.use { body ->
-            return Json.json.decodeFromString<JobResponse>(body.body()!!.string()).job
+            return Json.json.decodeFromString<JobResponse>(body.body!!.string()).job
         }
     }
 

@@ -4,7 +4,6 @@ import com.movierecap.platform.BuildConfig
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,8 +23,9 @@ class ApiException(
     message: String,
 ) : IOException(message)
 
+/** Shared kotlinx.serialization configuration for this module. */
 object Json {
-    val json = Json {
+    val json = kotlinx.serialization.json.Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
         explicitNulls = false

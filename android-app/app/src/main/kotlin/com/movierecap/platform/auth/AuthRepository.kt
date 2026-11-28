@@ -2,9 +2,11 @@ package com.movierecap.platform.auth
 
 import com.movierecap.platform.core.network.BackendClient
 import com.movierecap.platform.core.network.Json
+import com.movierecap.platform.core.network.StoredTokens
 import com.movierecap.platform.core.network.TokenStore
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
 
 /**
  * AuthRepository: email-OTP registration/login, refresh rotation, session
@@ -19,7 +21,7 @@ class AuthRepository(
     suspend fun requestOtp(email: String): OtpResponse {
         val res = client.post("/auth/register", Json.json.encodeToString(OtpRequest(email)))
         res.use { body ->
-            return Json.json.decodeFromString<OtpResponse>(body.body()!!.string())
+            return Json.json.decodeFromString<OtpResponse>(body.body!!.string())
         }
     }
 
@@ -29,9 +31,9 @@ class AuthRepository(
             Json.json.encodeToString(OtpVerifyRequest(email, code, deviceId, deviceName)),
         )
         res.use { body ->
-            val result = Json.json.decodeFromString<AuthResult>(body.body()!!.string())
+            val result = Json.json.decodeFromString<AuthResult>(body.body!!.string())
             tokenStore.save(
-                TokenStore.StoredTokens(
+                StoredTokens(
                     accessToken = result.accessToken,
                     refreshToken = result.refreshToken,
                 ),
@@ -54,9 +56,9 @@ class AuthRepository(
                 client.setAccessToken(null)
                 return false
             }
-            val result = Json.json.decodeFromString<AuthResult>(body.body()!!.string())
+            val result = Json.json.decodeFromString<AuthResult>(body.body!!.string())
             tokenStore.save(
-                TokenStore.StoredTokens(
+                StoredTokens(
                     accessToken = result.accessToken,
                     refreshToken = result.refreshToken,
                 ),
@@ -84,7 +86,7 @@ class AuthRepository(
     suspend fun me(): AppUser? {
         val res = client.get("/auth/me")
         res.use { body ->
-            val payload = kotlinx.serialization.json.Json.parseToJsonElement(body.body()!!.string())
+            val payload = kotlinx.serialization.json.Json.parseToJsonElement(body.body!!.string())
             val userElement = payload.jsonObject["user"] ?: return null
             return Json.json.decodeFromJsonElement(AppUser.serializer(), userElement)
         }
@@ -94,7 +96,7 @@ class AuthRepository(
         return runCatching {
             val res = client.get("/auth/account-status")
             res.use { body ->
-                Json.json.decodeFromString<AccountStatusResponse>(body.body()!!.string())
+                Json.json.decodeFromString<AccountStatusResponse>(body.body!!.string())
             }
         }.getOrNull()
     }
@@ -102,7 +104,7 @@ class AuthRepository(
     suspend fun sessions(): List<SessionInfo> {
         val res = client.get("/auth/sessions")
         res.use { body ->
-            return Json.json.decodeFromString<SessionsResponse>(body.body()!!.string()).sessions
+            return Json.json.decodeFromString<SessionsResponse>(body.body!!.string()).sessions
         }
     }
 
@@ -113,7 +115,7 @@ class AuthRepository(
     suspend fun generatePairingCode(): PairingCodeResponse {
         val res = client.post("/pairing")
         res.use { body ->
-            return Json.json.decodeFromString<PairingCodeResponse>(body.body()!!.string())
+            return Json.json.decodeFromString<PairingCodeResponse>(body.body!!.string())
         }
     }
 

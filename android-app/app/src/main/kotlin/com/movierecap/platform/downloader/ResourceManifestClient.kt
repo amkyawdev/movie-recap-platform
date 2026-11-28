@@ -14,14 +14,14 @@ class ResourceManifestClient(
     suspend fun fetchManifest(): ResourceManifest {
         val res = client.get("/resources/manifest")
         res.use { body ->
-            return Json.json.decodeFromString<ResourceManifest>(body.body()!!.string())
+            return Json.json.decodeFromString<ResourceManifest>(body.body!!.string())
         }
     }
 
     suspend fun fetchVersion(): ResourceVersionResponse {
         val res = client.get("/resources/version")
         res.use { body ->
-            return Json.json.decodeFromString<ResourceVersionResponse>(body.body()!!.string())
+            return Json.json.decodeFromString<ResourceVersionResponse>(body.body!!.string())
         }
     }
 }

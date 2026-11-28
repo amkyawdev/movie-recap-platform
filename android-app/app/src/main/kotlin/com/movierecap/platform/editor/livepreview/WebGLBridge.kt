@@ -6,7 +6,6 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.movierecap.platform.core.network.Json
 
 /**
  * Narrow Kotlin <-> WebGL bridge.
@@ -41,7 +40,7 @@ class WebGLBridge(
         webView.loadUrl("file:///android_asset/webgl-preview/index.html")
     }
 
-    fun applyTimeline(json: String) = eval("window.PreviewBridge && window.PreviewBridge.applyUpdate(${Json.json.encodeToString(json)})")
+    fun applyTimeline(json: String) = eval("window.PreviewBridge && window.PreviewBridge.applyUpdate(${jsString(json)})")
     fun play() = eval("window.PreviewBridge && window.PreviewBridge.play()")
     fun pause() = eval("window.PreviewBridge && window.PreviewBridge.pause()")
     fun seek(positionMs: Long) = eval("window.PreviewBridge && window.PreviewBridge.seek($positionMs)")
@@ -51,6 +50,23 @@ class WebGLBridge(
 
     private fun eval(script: String) {
         webView.post { webView.evaluateJavascript(script, null) }
+    }
+
+    /** Serialize a Kotlin string as a safe JavaScript string literal. */
+    private fun jsString(s: String): String = buildString {
+        append('"')
+        for (c in s) {
+            when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\u2028', '\u2029' -> append("\\u" + c.code.toString(16).padStart(4, '0'))
+                else -> append(c)
+            }
+        }
+        append('"')
     }
 
     /** The only interface object exposed to page JavaScript. */

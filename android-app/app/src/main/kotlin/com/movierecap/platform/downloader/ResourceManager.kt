@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 class ResourceManager(
     private val context: android.content.Context,
     private val manifestClient: ResourceManifestClient,
-    private val downloadManager: ResourceDownloadManager,
+    val downloadManager: ResourceDownloadManager,
     private val versionManager: ResourceVersionManager,
     private val registry: ResourceRegistry,
     private val cleanup: ResourceCleanupManager,
