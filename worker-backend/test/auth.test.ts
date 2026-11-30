@@ -26,6 +26,9 @@ function makeConfig(): AppConfig {
 }
 
 function makeAuth(store: MemoryStore, email: EmailProvider = new FakeEmailProvider(), codeGen: () => string = () => '123456') {
+  // Keep the existing lifecycle tests on the classic immediate-activation path;
+  // registration approval is covered separately (see the approval describe).
+  store.seedFeatureFlag('registration_requires_approval', false);
   const cfg = makeConfig();
   const tokens = new TokenService(SECRET, SECRET + 'b', cfg.accessTokenTtl, cfg.refreshTokenTtl);
   const audit = new AuditLogger(asStore(store));
@@ -190,5 +193,47 @@ describe('auth middleware / user isolation', () => {
     const sa = await authB.verifyOtp({ email: 'isoA@a.com', code: '123456', deviceId: 'd1', deviceName: null, ip: null, userAgent: null });
     // B tries to revoke A's session -> must be not found (not silently succeed)
     await expect(auth.revokeSession(sb.user.id, sa.sessionId, null)).rejects.toThrow(/session not found/i);
+  });
+});
+
+describe('registration approval (feature flag on)', () => {
+  it('new registrations are pending, admin is notified, login blocked until approved', async () => {
+    const store = new MemoryStore();
+    store.seedFeatureFlag('email_otp_enabled', true);
+    store.seedFeatureFlag('registration_requires_approval', true);
+    const cfg = makeConfig();
+    const tokens = new TokenService(SECRET, SECRET + 'b', cfg.accessTokenTtl, cfg.refreshTokenTtl);
+    const audit = new AuditLogger(asStore(store));
+    const rate = new MemoryRateLimiter();
+    const notified: { userId: number; email: string } = { userId: 0, email: '' };
+    // Each requestOtp draws the next sequential code, so repeats don't collide.
+    let seq = 0;
+    const codeGen = () => { seq += 1; return String(seq).padStart(6, '0'); };
+    const curCode = () => String(seq).padStart(6, '0');
+    const auth = new AuthService(
+      asStore(store), tokens, cfg, new FakeEmailProvider(), audit, rate,
+      () => new Date('2026-01-01T00:00:00Z'), codeGen,
+      { onNewRegistration: async (userId, email) => { notified.userId = userId; notified.email = email; } },
+    );
+    const email = 'new@example.com';
+    const verify = (code: string) => auth.verifyOtp({ email, code, deviceId: 'd1', deviceName: null, ip: null, userAgent: null });
+
+    // 1. First registration: pending, admin notified, no session.
+    await auth.requestOtp(email, null);
+    await expect(verify(curCode())).rejects.toMatchObject({ status: 202 });
+    const u = (await store.findUserByEmail(email))!;
+    expect(u.status).toBe('pending');
+    expect(notified.email).toBe(email);
+
+    // 2. Still blocked while pending.
+    await auth.requestOtp(email, null);
+    await expect(verify(curCode())).rejects.toMatchObject({ status: 202 });
+
+    // 3. Admin approves (Telegram /approve) → login works.
+    await store.setUserStatus(u.id, 'active');
+    await auth.requestOtp(email, null);
+    const session = await verify(curCode());
+    expect(session.accessToken).toBeTruthy();
+    expect(session.user.status).toBe('active');
   });
 });

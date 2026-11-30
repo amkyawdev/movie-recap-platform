@@ -27,6 +27,8 @@ data class Scene(
     val label: String? = null,
     val sourceUri: String? = null,
     val transition: String? = "fade-in",
+    val trimInMs: Long = 0,
+    val trimOutMs: Long = 0,
 )
 
 @Serializable

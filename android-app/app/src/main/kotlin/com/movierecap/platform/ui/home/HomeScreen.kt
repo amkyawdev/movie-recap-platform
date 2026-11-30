@@ -23,17 +23,35 @@ fun HomeScreen(
     onNavigate: (Screen) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Movie Recap", style = MaterialTheme.typography.headlineMedium)
+        Text("Movie Render Studio", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Generate AI movie recaps: import → transcribe → script → scenes → narrate → export.",
+            "Edit video locally, narrate with TTS, then render MP4 on-device via Media3.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { onNavigate(Screen.AUTORECAP) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("New auto recap (AI pipeline)")
+                Button(onClick = { onNavigate(Screen.EDITOR) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Movie Editor")
+                }
+                Button(onClick = { onNavigate(Screen.TTS) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("TTS Generator")
+                }
+                Button(onClick = { onNavigate(Screen.RENDER) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Render & History")
+                }
+                Button(onClick = { onNavigate(Screen.SETTINGS) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Settings")
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Advanced", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = { onNavigate(Screen.AUTORECAP) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Auto recap (AI pipeline)")
                 }
                 OutlinedButton(onClick = { onNavigate(Screen.RESOURCES) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Resource downloads")
@@ -43,7 +61,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        Text("Manual editor and live preview are reachable from the auto-recap flow.", style = MaterialTheme.typography.bodySmall)
+        Text("Manual editor and live preview are also reachable from the auto-recap flow.", style = MaterialTheme.typography.bodySmall)
     }
 }

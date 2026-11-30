@@ -35,6 +35,7 @@ class BootstrapManager(
         val essentials = manifest.packs
             .filter { it.category == "essential" }
             .flatMap { it.resources }
+            .filter { resourceManager.canDownload(it) } // never models: AI is server-side
         for (entry in essentials) {
             val problems = resourceManager.downloadManager.preflightChecks(entry)
             if (problems.isNotEmpty()) {

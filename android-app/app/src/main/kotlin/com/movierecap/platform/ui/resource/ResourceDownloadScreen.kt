@@ -71,15 +71,11 @@ fun ResourceDownloadScreen(
                     ResourceRow(
                         entry = entry,
                         state = status[entry.id]?.state,
+                        downloadable = resourceManager.canDownload(entry),
                         onDownload = {
                             scope.launch {
-                                runCatching {
-                                    if (entry.kind == "model") {
-                                        resourceManager.downloadAiModel(entry)
-                                    } else {
-                                        resourceManager.downloadManager.download(entry)
-                                    }
-                                }.onFailure { error = it.message }
+                                runCatching { resourceManager.downloadManager.download(entry) }
+                                    .onFailure { error = it.message }
                             }
                         },
                         onCancel = { resourceManager.cancel(entry.id) },
@@ -95,6 +91,7 @@ fun ResourceDownloadScreen(
 private fun ResourceRow(
     entry: ResourceEntry,
     state: DownloadState?,
+    downloadable: Boolean,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -104,20 +101,28 @@ private fun ResourceRow(
                 Text(entry.name ?: entry.id, style = MaterialTheme.typography.bodyLarge)
                 Text("v${entry.version} · ${entry.kind}", style = MaterialTheme.typography.labelSmall)
             }
-            val label = when (state) {
-                DownloadState.ACTIVE -> "Installed"
-                DownloadState.DOWNLOADING -> "Downloading…"
-                DownloadState.VERIFYING -> "Verifying…"
-                DownloadState.INSTALLING -> "Installing…"
-                DownloadState.FAILED -> "Failed"
-                DownloadState.CANCELLED -> "Cancelled"
-                null, DownloadState.PENDING -> if (entry.optional) "Optional" else "Pending"
-            }
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            if (state == DownloadState.DOWNLOADING) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onDownload) { Text("Download") }
-                OutlinedButton(onClick = onCancel) { Text("Cancel") }
+            if (!downloadable) {
+                Text(
+                    "AI models run on the server (HuggingFace Inference API). Not downloaded to this device.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            } else {
+                val label = when (state) {
+                    DownloadState.ACTIVE -> "Installed"
+                    DownloadState.DOWNLOADING -> "Downloading…"
+                    DownloadState.VERIFYING -> "Verifying…"
+                    DownloadState.INSTALLING -> "Installing…"
+                    DownloadState.FAILED -> "Failed"
+                    DownloadState.CANCELLED -> "Cancelled"
+                    null, DownloadState.PENDING -> if (entry.optional) "Optional" else "Pending"
+                }
+                Text(label, style = MaterialTheme.typography.labelMedium)
+                if (state == DownloadState.DOWNLOADING) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onDownload) { Text("Download") }
+                    OutlinedButton(onClick = onCancel) { Text("Cancel") }
+                }
             }
             if (entry.requires.isNotEmpty()) {
                 Text("Requires: ${entry.requires.joinToString()}", style = MaterialTheme.typography.labelSmall)

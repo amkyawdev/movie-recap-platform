@@ -7,8 +7,9 @@ This module is the native Android app (Kotlin + Compose + Media3). It is the
 
 `BootstrapManager.ensurePostInstallResources()` runs after first launch: it fetches
 the manifest, preflights network+storage and enqueues essential downloads via
-WorkManager. AI model artifacts are downloaded **only on demand** from the
-resource screen after explicit user action and storage checks.
+WorkManager. **AI models are never downloaded to the device** — the downloader
+rejects `kind == "model"` resources; TTS runs through the HuggingFace Inference
+API (`tts/HuggingFaceTtsProvider.kt`, model `facebook/mms-tts-mya`).
 
 ## Security
 
@@ -36,5 +37,12 @@ cd android-app
 - `editor/autorecap/` AutoRecapController + Screen
 - `editor/engine/` VideoExportPipeline (Media3)
 - `editor/livepreview/` LivePreviewScreen, WebGLBridge, PreviewSyncManager, PreviewState, PreviewTimelineRepository
-- `ui/` theme, navigation, auth, account, resource, home screens
+- `editor/srt/` SrtParser, SrtTime (tolerant SRT parse/format)
+- `editor/project/` MediaProject, ProjectClip, EditSession (undo/redo), ProjectRepository
+- `render/` RenderStateMachine, RenderHistory, RenderHistoryStore, RenderController
+- `tts/` TtsProvider abstraction, HuggingFaceTtsProvider, DeviceTtsProvider, ElevenLabsTtsProvider
+- `media/import/` MediaImporter (SAF persist-read helpers)
+- `core/security/` KeystorePrefs (Android-Keystore AES-GCM for tokens)
+- `ui/` theme, navigation, onboarding, auth, account, resource, home, editor, tts, render, settings screens
 - `core/network/` BackendClient, TokenStore, DeviceInfo
+- `core/settings/` AppSettings (DataStore locale/theme/onboarding)

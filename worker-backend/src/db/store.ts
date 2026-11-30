@@ -178,6 +178,8 @@ export type Store = {
   getTelegramLinkByTgId(telegramUserId: number): Promise<TelegramLink | null>;
   unlinkTelegram(userId: number, at: string): Promise<void>;
   isAdminTelegram(telegramUserId: number): Promise<boolean>;
+  /** Numeric Telegram ids of all allowlisted admins (chat id = user id in DM). */
+  listTelegramAdminIds(): Promise<number[]>;
   insertUpdateReceipt(updateId: number): Promise<boolean>;
   isUpdateProcessed(updateId: number): Promise<boolean>;
 

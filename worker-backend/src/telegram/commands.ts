@@ -3,6 +3,7 @@ import type { AuditLogger } from '../security/auditLogger';
 import type { AuthService } from '../auth/authService';
 import { AccountLinkingService } from './accountLinking';
 import { AdminGuard } from './adminGuard';
+import type { InlineKeyboardMarkup } from './telegramApi';
 
 export interface CommandDeps {
   store: Store;
@@ -12,6 +13,15 @@ export interface CommandDeps {
   audit: AuditLogger;
   now?: () => Date;
 }
+
+/** Result of resolving an inline button: text to (re)show, plus an optional keyboard. */
+export interface CallbackReply {
+  text: string;
+  keyboard?: InlineKeyboardMarkup | null;
+}
+
+const btn = (text: string, cmd: string) => ({ text, callback_data: `cmd:${cmd}` });
+const row = (...b: ReturnType<typeof btn>[]) => b;
 
 /**
  * Telegram command router.
@@ -30,7 +40,7 @@ export class TelegramCommands {
     switch (cmd) {
       case '/start':
       case '/help':
-        return this.help();
+        return this.menuText(username);
       case '/link':
         return this.link(telegramUserId, username, arg);
       case '/me':
@@ -59,26 +69,111 @@ export class TelegramCommands {
         return this.pack(telegramUserId);
       case '/stats':
         return this.stats(telegramUserId);
+      case '/pending':
+        return this.pending(telegramUserId);
+      case '/approve':
+        return this.approveUser(telegramUserId, arg);
+      case '/reject':
+        return this.rejectUser(telegramUserId, arg);
       default:
         return 'Unknown command. Send /help for available commands.';
     }
   }
 
-  private help(): string {
+  /** Polished, professional main menu text (shown for /start and /help). */
+  private menuText(username: string | null): string {
+    const who = username ? `@${username}` : 'this Telegram';
     return [
-      '🎬 Movie Recap — Telegram control',
+      '🎬 Movie Recap — Studio Control',
       '',
-      'User commands:',
-      '/link <CODE> — link this Telegram to your app account (code shown in the app)',
-      '/me — show linked account',
-      '/sessions — list your active app sessions',
-      '/logout — revoke all app sessions',
-      '/unlink — unlink Telegram',
-      '/help — this help',
+      `Welcome, ${who}. Manage your account and the server from one place,`,
+      'or tap a button below.',
       '',
-      'Admin commands (allowlisted + role checked):',
-      '/admin, /users, /user, /ban, /unban, /revoke, /flags, /pack, /stats',
+      '📌 YOUR ACCOUNT',
+      '• /me — linked account',
+      '• /sessions — active app sessions',
+      '• /logout — sign out every device',
+      '• /unlink — disconnect Telegram',
+      '',
+      '🔗 LINK A DEVICE',
+      'Open the app → Account → Link Telegram, then: /link <CODE>',
+      '',
+      '🛡️ ADMIN (allowlist + role required)',
+      '• /admin — panel',
+      '• /users, /user, /ban, /unban, /revoke',
+      '• /pending · /approve · /reject — review registrations',
+      '• /flags, /pack, /stats',
     ].join('\n');
+  }
+
+  /**
+   * Interactive inline-keyboard menus. Returns the keyboard to attach to a
+   * message, or `null` when the message is not a menu hub. Buttons navigate
+   * via `cmd:<command>` callback data handled by [handleCallback].
+   */
+  async menuFor(telegramUserId: number, messageText: string): Promise<InlineKeyboardMarkup | null> {
+    const cmd = (messageText ?? '').trim().toLowerCase().split(/\s+/)[0] ?? '';
+    if (cmd === '/start' || cmd === '/help') return this.mainMenu(await this.deps.adminGuard.isAdmin(telegramUserId));
+    if (cmd === '/admin') return this.adminPanelMenu();
+    return null;
+  }
+
+  /** Handles an inline button press; re-renders the message with the result. */
+  async handleCallback(telegramUserId: number, data: string): Promise<CallbackReply> {
+    // Registration-review buttons (see index.ts onNewRegistration).
+    const approveMatch = /^approve:(\d+)$/.exec(data);
+    const rejectMatch = /^reject:(\d+)$/.exec(data);
+    if (approveMatch || rejectMatch) {
+      const targetId = Number(approveMatch ? approveMatch[1] : rejectMatch![1]);
+      try {
+        const text = approveMatch
+          ? await this.approveUser(telegramUserId, String(targetId))
+          : await this.rejectUser(telegramUserId, String(targetId));
+        const keyboard = (await this.deps.adminGuard.isAdmin(telegramUserId)) ? this.adminPanelMenu() : null;
+        return { text, keyboard };
+      } catch (e) {
+        return { text: commandError(e, telegramUserId) };
+      }
+    }
+
+    if (!data.startsWith('cmd:')) return { text: 'Unknown action.' };
+    const cmd = data.slice(4);
+    try {
+      const text = await this.handle(telegramUserId, null, cmd);
+      // Keep the message navigable: a specific hub keyboard if the command is a
+      // menu hub, otherwise the user-friendly nav keyboard for the next tap.
+      const hub = await this.menuFor(telegramUserId, cmd);
+      const keyboard =
+        hub ??
+        (await this.deps.adminGuard.isAdmin(telegramUserId)
+          ? this.adminPanelMenu()
+          : this.mainMenu(false));
+      return { text, keyboard };
+    } catch (e) {
+      return { text: commandError(e, telegramUserId) };
+    }
+  }
+
+  private mainMenu(isAdmin: boolean): InlineKeyboardMarkup {
+    const base: Array<ReturnType<typeof row>> = [
+      row(btn('👤 Account', '/me'), btn('📱 Sessions', '/sessions')),
+      row(btn('🚪 Logout', '/logout'), btn('🔗 Unlink', '/unlink')),
+    ];
+    if (isAdmin) {
+      base.push(row(btn('🛡️ Admin panel', '/admin'), btn('👥 Users', '/users'), btn('📊 Stats', '/stats')));
+    }
+    base.push(row(btn('ℹ️ Help', '/help')));
+    return { inline_keyboard: base };
+  }
+
+  private adminPanelMenu(): InlineKeyboardMarkup {
+    return {
+      inline_keyboard: [
+        row(btn('👥 Users', '/users'), btn('📊 Stats', '/stats')),
+        row(btn('⏳ Pending', '/pending'), btn('🚦 Flags', '/flags'), btn('📦 Packs', '/pack')),
+        row(btn('⬅️ Main menu', '/help')),
+      ],
+    };
   }
 
   private async link(telegramUserId: number, username: string | null, code: string): Promise<string> {
@@ -211,9 +306,46 @@ export class TelegramCommands {
     return [
       '📊 Stats',
       `Accounts: ${users.length}`,
+      `Pending approvals: ${users.filter((u) => u.status === 'pending').length}`,
       `Running AI jobs: ${activeJobs.length}`,
       `Feature flags: ${flags.length}`,
     ].join('\n');
+  }
+
+  // ---- registration approval (pending → active | deleted) -------------------
+  private async pending(telegramUserId: number): Promise<string> {
+    await this.requireAdmin(telegramUserId);
+    const pend = (await this.deps.store.listUsers('', 1000, 0)).filter((u) => u.status === 'pending');
+    if (pend.length === 0) return '✅ No registrations awaiting approval.';
+    return [
+      '⏳ Pending approvals:',
+      '',
+      ...pend.map((u) => `#${u.id} ${u.email} (created ${u.createdAt ?? '?'})`),
+      '',
+      'Approve: /approve <id|email>   Reject: /reject <id|email>',
+    ].join('\n');
+  }
+
+  private async approveUser(telegramUserId: number, ref: string): Promise<string> {
+    await this.requireAdmin(telegramUserId);
+    if (!ref) return 'Usage: /approve <id|email>';
+    const u = await this.findUser(ref);
+    if (u.status !== 'pending') return `User ${u.email} is not pending (status: ${u.status}).`;
+    await this.deps.store.setUserStatus(u.id, 'active');
+    await this.deps.audit.log({ event: 'approve', actorType: 'telegram', actorUserId: u.id, subjectUserId: u.id, metadata: { telegramUserId }, now: this.deps.now?.() });
+    return `✅ Approved ${u.email} (user #${u.id}). They can now sign in.`;
+  }
+
+  private async rejectUser(telegramUserId: number, ref: string): Promise<string> {
+    await this.requireAdmin(telegramUserId);
+    if (!ref) return 'Usage: /reject <id|email>';
+    const u = await this.findUser(ref);
+    if (u.status === 'deleted') return `User ${u.email} is already removed.`;
+    await this.deps.store.setUserStatus(u.id, 'deleted');
+    const link = await this.deps.store.getTelegramLinkByUserId(u.id);
+    if (link) await this.deps.store.unlinkTelegram(u.id, this.deps.now?.()?.toISOString() ?? new Date().toISOString());
+    await this.deps.audit.log({ event: 'reject', actorType: 'telegram', actorUserId: u.id, subjectUserId: u.id, metadata: { telegramUserId }, now: this.deps.now?.() });
+    return `❌ Rejected & removed ${u.email} (user #${u.id}).`;
   }
 }
 

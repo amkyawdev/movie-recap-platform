@@ -17,6 +17,7 @@ export const unauthorized = (msg = 'Unauthorized') => new HttpError(401, msg, 'u
 export const forbidden = (msg = 'Forbidden') => new HttpError(403, msg, 'forbidden');
 export const notFound = (msg = 'Not found') => new HttpError(404, msg, 'not_found');
 export const conflict = (msg: string) => new HttpError(409, msg, 'conflict');
+export const pendingApproval = (msg: string) => new HttpError(202, msg, 'pending_approval');
 export const tooManyRequests = (msg = 'Rate limit exceeded') => new HttpError(429, msg, 'rate_limited');
 export const notImplemented = (msg: string) => new HttpError(501, msg, 'not_implemented');
 

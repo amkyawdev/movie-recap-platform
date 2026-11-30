@@ -5,7 +5,7 @@ import { randomNumericCode, randomToken, randomUuid, sha256Hex } from '../securi
 import type { RateLimiter } from '../security/rateLimiter';
 import { TokenService } from '../security/tokenService';
 import {
-  badRequest, forbidden, notFound, notImplemented, tooManyRequests, unauthorized,
+  badRequest, forbidden, notFound, notImplemented, pendingApproval, tooManyRequests, unauthorized,
 } from '../security/validation';
 import type { EmailProvider } from './emailProvider';
 
@@ -15,6 +15,11 @@ export interface AuthResult {
   refreshFamily: string;
   sessionId: string;
   user: { id: number; email: string; displayName: string | null; status: string; roles: string[] };
+}
+
+/** Hook run when a brand-new account is created and awaits admin approval. */
+export interface AuthHooks {
+  onNewRegistration?: (userId: number, email: string) => Promise<void>;
 }
 
 export class AuthService {
@@ -27,6 +32,7 @@ export class AuthService {
     private rate: RateLimiter,
     private now: () => Date = () => new Date(),
     private codeGen: () => string = () => randomNumericCode(6),
+    private hooks: AuthHooks = {},
   ) {}
 
   private iso(d: Date): string {
@@ -124,12 +130,41 @@ export class AuthService {
     }
 
     let user = await this.store.findUserByEmail(email);
+    let isNew = false;
     if (!user) {
       user = await this.store.createUser(email, null);
+      isNew = true;
       await this.store.addIdentity(user.id, 'email_otp', `email:${email}`, {});
       await this.store.addRole(user.id, 'user');
-    } else if (user.status === 'banned') {
+    }
+
+    if (user.status === 'banned') {
       throw forbidden('Account is banned');
+    }
+
+    // New registrations can start as `pending` and only become usable after an
+    // admin approves them via the Telegram control interface (worker notifies
+    // every allowlisted admin with Approve/Reject buttons). Controlled by the
+    // `registration_requires_approval` feature flag, which defaults to ON.
+    const approvalRequired = (await this.store.getFeatureFlag('registration_requires_approval'))?.value !== false;
+    if (isNew && approvalRequired) {
+      await this.store.setUserStatus(user.id, 'pending');
+      await this.store.consumeOneTimeCode(record.id, this.iso(this.now()));
+      await this.audit.log({
+        event: 'registration_pending', actorUserId: user.id, subjectUserId: user.id,
+        metadata: { email }, ip: opts.ip, now: this.now(),
+      });
+      await this.hooks.onNewRegistration?.(user.id, user.email);
+      throw pendingApproval('Account created. An admin must approve it before you can sign in.');
+    }
+
+    if (user.status === 'pending') {
+      await this.store.consumeOneTimeCode(record.id, this.iso(this.now()));
+      await this.audit.log({
+        event: 'login_pending', actorUserId: user.id, subjectUserId: user.id,
+        metadata: { email }, ip: opts.ip, now: this.now(),
+      });
+      throw pendingApproval('Account is still pending admin approval.');
     }
 
     await this.store.consumeOneTimeCode(record.id, this.iso(this.now()));
@@ -139,7 +174,7 @@ export class AuthService {
       deviceId: opts.deviceId, deviceName: opts.deviceName, ip: opts.ip, userAgent: opts.userAgent,
     });
     await this.audit.log({
-      event: user.id === record.userId ? 'login' : 'registration',
+      event: 'login',
       actorUserId: user.id, subjectUserId: user.id,
       metadata: { device: opts.deviceName, sessionId: session.sessionId },
       ip: opts.ip, now: this.now(),

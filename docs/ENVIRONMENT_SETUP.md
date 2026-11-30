@@ -50,4 +50,5 @@ cd android-app
 - Inference requires the self-hosted service; without
   `AI_INFERENCE_BASE_URL`/`AI_INFERENCE_API_KEY` jobs queue in `retry` with an
   explicit "not configured" reason (stub in tests).
-- AI model artifacts in R2 must be released with real SHA-256 values.
+- TTS uses the HuggingFace Inference API (no model artifacts shipped). If new
+  non-AI R2 resources are released, they must carry real SHA-256 values.

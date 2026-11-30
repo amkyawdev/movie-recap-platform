@@ -8,6 +8,8 @@ import com.movierecap.platform.bootstrap.BootstrapManager
 import com.movierecap.platform.core.network.BackendClient
 import com.movierecap.platform.core.network.DeviceInfo
 import com.movierecap.platform.core.network.TokenStore
+import com.movierecap.platform.core.security.KeystorePrefs
+import com.movierecap.platform.core.settings.AppSettings
 import com.movierecap.platform.downloader.FileIntegrityVerifier
 import com.movierecap.platform.downloader.ResourceCleanupManager
 import com.movierecap.platform.downloader.ResourceDownloadManager
@@ -18,7 +20,13 @@ import com.movierecap.platform.downloader.ResourceRegistry
 import com.movierecap.platform.downloader.ResourceVersionManager
 import com.movierecap.platform.editor.engine.VideoExportPipeline
 import com.movierecap.platform.editor.livepreview.PreviewTimelineRepository
+import com.movierecap.platform.editor.project.ProjectRepository
 import com.movierecap.platform.flags.FeatureFlags
+import com.movierecap.platform.render.RenderController
+import com.movierecap.platform.render.RenderHistoryStore
+import com.movierecap.platform.tts.DeviceTtsProvider
+import com.movierecap.platform.tts.ElevenLabsTtsProvider
+import com.movierecap.platform.tts.HuggingFaceTtsProvider
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,4 +93,21 @@ class AppContainer(context: Context) {
     val aiClient = AiClient(backendClient)
     val previewTimelineRepository = PreviewTimelineRepository()
     val exportPipeline = VideoExportPipeline()
+
+    // Local editing / render / settings --------------------------------------
+    val keystorePrefs = KeystorePrefs(appContext)
+    val appSettings = AppSettings(appContext)
+    val projectRepository = ProjectRepository(appContext)
+    val renderHistoryStore = RenderHistoryStore(appContext)
+    val renderController = RenderController(appContext, exportPipeline, renderHistoryStore, applicationScope)
+
+    // TTS providers. Tokens/keys are injected at call time from KeystorePrefs,
+    // never baked into the app or build config.
+    val deviceTtsProvider = DeviceTtsProvider(appContext)
+    val huggingFaceTtsProvider = HuggingFaceTtsProvider {
+        keystorePrefs.get(KeystorePrefs.HF_TOKEN)
+    }
+    val elevenLabsTtsProvider = ElevenLabsTtsProvider {
+        keystorePrefs.get(KeystorePrefs.ELEVENLABS_API_KEY)
+    }
 }

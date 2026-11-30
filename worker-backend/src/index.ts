@@ -54,12 +54,40 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
   const tokens = new TokenService(env.AUTH_TOKEN_SIGNING_SECRET, env.AUTH_REFRESH_SIGNING_SECRET, cfg.accessTokenTtl, cfg.refreshTokenTtl);
   const email = createEmailProvider(cfg);
   const rate = createRateLimiter(env.RATE_LIMIT);
-  const auth = new AuthService(store, tokens, cfg, email, audit, rate);
+  const api = new TelegramHttpApi(env.TELEGRAM_BOT_TOKEN);
+
+  // New registrations land in `pending` status; notify every allowlisted admin
+  // on Telegram with Approve / Reject buttons so an operator can review them
+  // against the Neon database before the account becomes usable.
+  const auth = new AuthService(store, tokens, cfg, email, audit, rate, undefined, undefined, {
+    onNewRegistration: async (userId, userEmail) => {
+      const admins = await store.listTelegramAdminIds();
+      const text = [
+        '🆕 NEW REGISTRATION — AWAITING APPROVAL',
+        '',
+        `User #${userId}`,
+        `Email: ${userEmail}`,
+        '',
+        'Verify against the database, then Approve or Reject.',
+      ].join('\n');
+      const keyboard = {
+        inline_keyboard: [
+          [
+            { text: '✅ Approve', callback_data: `approve:${userId}` },
+            { text: '❌ Reject', callback_data: `reject:${userId}` },
+          ],
+        ],
+      };
+      await Promise.all(
+        admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})),
+      );
+    },
+  });
+
   const middleware = new AuthMiddleware(store, tokens);
   const linking = new AccountLinkingService(store, audit);
   const adminGuard = new AdminGuard(store);
   const commands = new TelegramCommands({ store, linking, auth, adminGuard, audit });
-  const api = new TelegramHttpApi(env.TELEGRAM_BOT_TOKEN);
   const webhook = new TelegramWebhookHandler(store, commands, api, audit, env.TELEGRAM_WEBHOOK_SECRET, rate);
   const downloads = new DownloadService(store, env.RESOURCES, env.AUTH_TOKEN_SIGNING_SECRET);
   const inference = getInference(env);

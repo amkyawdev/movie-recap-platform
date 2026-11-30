@@ -6,8 +6,8 @@ plugins {
 }
 
 val backendBaseUrl = (project.findProperty("BACKEND_BASE_URL") as String?) ?: "https://REPLACE-WORKER.example.com"
-val appVersionName = "0.1.0"
-val appVersionCode = 1
+val appVersionName = "1.0.0"
+val appVersionCode = 10
 
 android {
     namespace = "com.movierecap.platform"
@@ -81,10 +81,10 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Media3 for playback + final MP4 export
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
-    implementation("androidx.media3:media3-transformer:1.4.1")
-    implementation("androidx.media3:media3-effect:1.4.1")
+    implementation("androidx.media3:media3-exoplayer:1.6.1")
+    implementation("androidx.media3:media3-ui:1.6.1")
+    implementation("androidx.media3:media3-transformer:1.6.1")
+    implementation("androidx.media3:media3-effect:1.6.1")
 
     // WebView live preview
     implementation("androidx.webkit:webkit:1.11.0")
