@@ -25,6 +25,7 @@ class AuthRepository(
     suspend fun requestOtp(email: String): OtpResponse {
         val res = client.post("/auth/login", Json.json.encodeToString(OtpRequest(email)))
         res.use { body ->
+            if (body.code == 202) throw PendingApprovalException()
             return Json.json.decodeFromString<OtpResponse>(body.body!!.string())
         }
     }
