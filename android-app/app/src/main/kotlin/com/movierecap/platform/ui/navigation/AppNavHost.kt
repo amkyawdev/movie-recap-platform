@@ -11,7 +11,7 @@ import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.ui.account.AccountScreen
 import com.movierecap.platform.ui.auth.AuthScreen
 import com.movierecap.platform.ui.editor.EditorScreen
-import com.movierecap.platform.ui.home.HomeScreen
+import com.movierecap.platform.ui.main.MainShell
 import com.movierecap.platform.ui.onboarding.OnboardingScreen
 import com.movierecap.platform.ui.render.RenderScreen
 import com.movierecap.platform.ui.settings.SettingsScreen
@@ -70,7 +70,7 @@ fun AppNavHost(container: AppContainer) {
             initialChecking = !sessionCheckDone,
             onAuthenticated = { screen = Screen.HOME },
         )
-        Screen.HOME -> HomeScreen(onNavigate = ::go)
+        Screen.HOME -> MainShell(container = container, onOpenAccount = { screen = Screen.ACCOUNT })
         Screen.ACCOUNT -> AccountScreen(
             authRepository = container.authRepository,
             deviceId = container.deviceId,

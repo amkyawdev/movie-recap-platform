@@ -101,7 +101,7 @@ class RenderController(
                     throw IllegalStateException("This project has no video clips to render.")
                 }
                 val transformer = pipeline.buildTransformer(context)
-                val composition = pipeline.buildComposition(timeline)
+                val composition = pipeline.buildComposition(timeline, project.height)
                 stateMachine.running()
 
                 val holder = ProgressHolder()

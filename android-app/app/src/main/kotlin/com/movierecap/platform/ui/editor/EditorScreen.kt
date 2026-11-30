@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,6 +153,7 @@ private fun ProjectListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditorWorkScreen(
     container: AppContainer,
@@ -164,6 +167,7 @@ private fun EditorWorkScreen(
     var selectedId by remember(initial.id) { mutableStateOf<String?>(null) }
     var showClip by remember { mutableStateOf(false) }
     var showSubs by remember { mutableStateOf(false) }
+    var showRatio by remember { mutableStateOf(false) }
     fun sync() { project = session.project }
     fun edit(block: () -> Unit) { block(); sync() }
     val selected = project.clips.firstOrNull { it.id == selectedId }
@@ -233,11 +237,12 @@ private fun EditorWorkScreen(
         }
 
         // Compact tool bar (details in dialogs)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SmallBtn("+ Import") { mediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) }
             SmallBtn("✂ Cut", enabled = selected != null) { selected?.let { s -> edit { session.splitClipAtHalf(s.id) } } }
             SmallBtn("Text") { showSubs = true }
             SmallBtn("Voice") { voiceLauncher.launch(arrayOf("audio/*")) }
+            SmallBtn("Ratio") { showRatio = true }
             SmallBtn("Undo", enabled = session.canUndo) { edit { session.undo() } }
             SmallBtn("Redo", enabled = session.canRedo) { edit { session.redo() } }
         }
@@ -271,6 +276,15 @@ private fun EditorWorkScreen(
             style = project.subtitleStyle,
             onStyle = { s -> edit { session.setSubtitleStyle(s) } },
             onClose = { showSubs = false },
+        )
+    }
+
+    if (showRatio) {
+        RatioDialog(
+            width = project.width,
+            height = project.height,
+            onPick = { w, h -> edit { session.setVideoSize(w, h) } },
+            onClose = { showRatio = false },
         )
     }
 }
@@ -385,5 +399,29 @@ private fun NumField(label: String, value: String, modifier: Modifier = Modifier
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
+    )
+}
+@Composable
+private fun RatioDialog(width: Int, height: Int, onPick: (Int, Int) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Ratio & resolution (${width}x${height})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Aspect ratio", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallBtn("16:9") { onPick(1920, 1080) }
+                    SmallBtn("9:16") { onPick(1080, 1920) }
+                    SmallBtn("1:1") { onPick(1080, 1080) }
+                }
+                Text("Resolution", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val landscape = width >= height
+                    SmallBtn("720p") { onPick(if (landscape) 1280 else 720, if (landscape) 720 else 1280) }
+                    SmallBtn("1080p") { onPick(if (landscape) 1920 else 1080, if (landscape) 1080 else 1920) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
     )
 }

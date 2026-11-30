@@ -95,6 +95,9 @@ class EditSession(initial: MediaProject) {
 
     fun setName(name: String) = commit(current.copy(name = name.trim().ifEmpty { current.name }))
 
+    /** Aspect ratio + resolution (export canvas size). */
+    fun setVideoSize(width: Int, height: Int) = commit(current.copy(width = width, height = height))
+
     fun addClip(clip: ProjectClip) = commit(current.copy(clips = current.clips + clip))
 
     fun updateClip(id: String, transform: (ProjectClip) -> ProjectClip) {
