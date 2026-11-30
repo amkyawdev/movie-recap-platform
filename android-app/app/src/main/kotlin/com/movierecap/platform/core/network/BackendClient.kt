@@ -48,9 +48,9 @@ class BackendClient(
     private val baseUrl: String = BuildConfig.BACKEND_BASE_URL.trimEnd('/') + BuildConfig.API_VERSION
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
     @Volatile var accessToken: String? = null

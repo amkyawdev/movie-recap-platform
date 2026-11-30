@@ -6,8 +6,8 @@ plugins {
 }
 
 val backendBaseUrl = (project.findProperty("BACKEND_BASE_URL") as String?) ?: "https://REPLACE-WORKER.example.com"
-val appVersionName = "1.0.7"
-val appVersionCode = 17
+val appVersionName = "1.0.8"
+val appVersionCode = 18
 
 android {
     namespace = "com.movierecap.platform"

@@ -78,9 +78,9 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
           ],
         ],
       };
-      await Promise.all(
-        admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})),
-      );
+      // Fire-and-forget: never block the HTTP response (login/register) on
+      // Telegram delivery latency, or the client can hit a read timeout.
+      Promise.all(admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})));
     },
     // Login code goes ONLY to the admin bot; users must come ask the admin for it.
     onLoginCode: async (_userId, userEmail, code) => {
@@ -93,9 +93,8 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
         '',
         'Single-use. Give this to the user only when you approve; do not auto-send it.',
       ].join('\n');
-      await Promise.all(
-        admins.map((tgId) => api.sendMessage(tgId, text).catch(() => {})),
-      );
+      // Fire-and-forget (not awaited) so login responds instantly.
+      Promise.all(admins.map((tgId) => api.sendMessage(tgId, text).catch(() => {})));
     },
   });
 
