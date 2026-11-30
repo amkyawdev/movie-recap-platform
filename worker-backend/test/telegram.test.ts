@@ -104,7 +104,7 @@ describe('telegram admin authorization', () => {
     store.telegramAdmins.add(777);
     await seedCodes(store, admin.id, 'ADMIN001');
     await commands.handle(777, null, '/link ADMIN001');
-    await store.createUser('customer@example.com', null);
+    store.seedNeonUser('customer@example.com');
     const reply = await commands.handle(777, null, '/users');
     expect(reply).toContain('customer@example.com');
   });

@@ -188,6 +188,8 @@ export type Store = {
   listNeonPendingUsers(): Promise<Array<{ id: string; email: string; name: string | null; createdAt: string }>>;
   approveNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }>;
   rejectNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }>;
+  /** All Neon Auth users with their latest verification code (for the bot users table). */
+  listNeonUsers(search?: string): Promise<Array<{ id: string; email: string; code: string | null; emailVerified: boolean; banned: boolean }>>;
   isUpdateProcessed(updateId: number): Promise<boolean>;
 
   // feature flags

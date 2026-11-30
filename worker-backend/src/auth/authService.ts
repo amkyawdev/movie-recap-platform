@@ -111,6 +111,7 @@ export class AuthService {
   /** Exchange a verified OTP for a new session (used by both register & login). */
   async verifyOtp(opts: {
     email: string; code: string; deviceId: string; deviceName: string | null;
+    displayName?: string | null;
     ip: string | null; userAgent: string | null;
   }): Promise<AuthResult> {
     const email = this.normalize(opts.email);
@@ -139,7 +140,7 @@ export class AuthService {
     let user = await this.store.findUserByEmail(email);
     let isNew = false;
     if (!user) {
-      user = await this.store.createUser(email, null);
+      user = await this.store.createUser(email, opts.displayName?.trim() ? opts.displayName.trim() : null);
       isNew = true;
       await this.store.addIdentity(user.id, 'email_otp', `email:${email}`, {});
       await this.store.addRole(user.id, 'user');

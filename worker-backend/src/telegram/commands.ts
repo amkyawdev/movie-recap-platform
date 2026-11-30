@@ -232,9 +232,14 @@ export class TelegramCommands {
 
   private async users(telegramUserId: number, search: string): Promise<string> {
     await this.requireAdmin(telegramUserId);
-    const rows = await this.deps.store.listUsers(search || '', 10, 0);
+    const rows = await this.deps.store.listNeonUsers(search);
     if (rows.length === 0) return 'No users found.';
-    return ['Users:', ...rows.map((u) => `#${u.id} ${u.email} · ${u.status}`)].join('\n');
+    const sep = '─'.repeat(52);
+    const lines = rows.map((u) => {
+      const status = u.banned ? '❌ banned' : u.emailVerified ? '✅ active' : '⏳ pending';
+      return `${u.id.slice(0, 8)} | ${u.email} | ${u.code ?? '—'} | ${status}`;
+    });
+    return ['👥 Users', '', 'User ID | Email | Code | Status', sep, ...lines].join('\n');
   }
 
   private async findUser(ref: string) {
@@ -312,24 +317,22 @@ export class TelegramCommands {
     ].join('\n');
   }
 
-  // ---- registration approval (Neon Auth users: unverified -> approve/reject) --
+  // ---- registration approval (Neon Auth users; falls back to worker users) ----
   private async pending(telegramUserId: number): Promise<string> {
     await this.requireAdmin(telegramUserId);
-    const pend = await this.deps.store.listNeonPendingUsers();
-    if (pend.length === 0) return '✅ No registrations awaiting approval.';
-    return [
-      '⏳ Pending approvals (Neon Auth):',
-      '',
-      ...pend.map((u) => `#${u.id.slice(0, 8)} ${u.email} (${u.name ?? 'unnamed'})`),
-      '',
-      'Approve: /approve <id|email>   Reject: /reject <id|email>',
-    ].join('\n');
+    const neon = await this.deps.store.listNeonPendingUsers();
+    const publicPending = (await this.deps.store.listUsers('', 2000, 0)).filter((u) => u.status === 'pending');
+    const lines: string[] = [];
+    for (const u of neon) lines.push(`🆔 ${u.id.slice(0, 8)} · ${u.email} (Neon)`);
+    for (const u of publicPending) lines.push(`🆔 #${u.id} · ${u.email} (Pending)`);
+    if (lines.length === 0) return '✅ No registrations awaiting approval.';
+    return ['⏳ Pending approvals:', '', ...lines, '', 'Approve: /approve <id|email>   Reject: /reject <id|email>'].join('\n');
   }
 
   private async approveUser(telegramUserId: number, ref: string): Promise<string> {
     await this.requireAdmin(telegramUserId);
     if (!ref) return 'Usage: /approve <id|email>';
-    const res = await this.deps.store.approveNeonUser(ref);
+    const res = await this.approveByRef(ref);
     if (!res.ok) return `❌ ${res.error ?? 'approval failed'}`;
     await this.deps.audit.log({ event: 'approve', actorType: 'telegram', metadata: { telegramUserId, email: res.email }, now: this.deps.now?.() });
     return `✅ Approved ${res.email}. They can now sign in.`;
@@ -338,10 +341,38 @@ export class TelegramCommands {
   private async rejectUser(telegramUserId: number, ref: string): Promise<string> {
     await this.requireAdmin(telegramUserId);
     if (!ref) return 'Usage: /reject <id|email>';
-    const res = await this.deps.store.rejectNeonUser(ref);
+    const res = await this.rejectByRef(ref);
     if (!res.ok) return `❌ ${res.error ?? 'rejection failed'}`;
     await this.deps.audit.log({ event: 'reject', actorType: 'telegram', metadata: { telegramUserId, email: res.email }, now: this.deps.now?.() });
     return `❌ Rejected & removed ${res.email}.`;
+  }
+
+  private async approveByRef(ref: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+    const neon = await this.deps.store.approveNeonUser(ref);
+    if (neon.ok || neon.error !== 'User not found') return neon;
+    const u = await this.tryFindPublicUser(ref);
+    if (!u) return { ok: false, error: 'User not found' };
+    await this.deps.store.setUserStatus(u.id, 'active');
+    return { ok: true, email: u.email };
+  }
+
+  private async rejectByRef(ref: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+    const neon = await this.deps.store.rejectNeonUser(ref);
+    if (neon.ok || neon.error !== 'User not found') return neon;
+    const u = await this.tryFindPublicUser(ref);
+    if (!u) return { ok: false, error: 'User not found' };
+    await this.deps.store.setUserStatus(u.id, 'deleted');
+    const link = await this.deps.store.getTelegramLinkByUserId(u.id);
+    if (link) await this.deps.store.unlinkTelegram(u.id, this.deps.now?.()?.toISOString() ?? new Date().toISOString());
+    return { ok: true, email: u.email };
+  }
+
+  private async tryFindPublicUser(ref: string) {
+    try {
+      return await this.findUser(ref);
+    } catch {
+      return null;
+    }
   }
 }
 

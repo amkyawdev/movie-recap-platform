@@ -53,9 +53,6 @@ fun HomeScreen(
                 OutlinedButton(onClick = { onNavigate(Screen.AUTORECAP) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Auto recap (AI pipeline)")
                 }
-                OutlinedButton(onClick = { onNavigate(Screen.RESOURCES) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Resource downloads")
-                }
                 OutlinedButton(onClick = { onNavigate(Screen.ACCOUNT) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Account & Telegram")
                 }

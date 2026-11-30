@@ -229,6 +229,13 @@ export class MemoryStore implements Store {
     return { ok: true, email: u.email };
   }
 
+  async listNeonUsers(search?: string): Promise<Array<{ id: string; email: string; code: string | null; emailVerified: boolean; banned: boolean }>> {
+    const q = (search ?? '').trim().toLowerCase();
+    return Array.from(this.neonUsers.values())
+      .filter((u) => q === '' || u.email.toLowerCase().includes(q))
+      .map((u) => ({ id: u.id, email: u.email, code: null, emailVerified: u.emailVerified, banned: u.banned }));
+  }
+
   /** Test helper: create a Neon Auth user. Default: pending (unverified). */
   seedNeonUser(email: string, opts: { emailVerified?: boolean } = {}): { id: string; email: string; name: string | null; emailVerified: boolean; banned: boolean; createdAt: string } {
     const now = new Date().toISOString();

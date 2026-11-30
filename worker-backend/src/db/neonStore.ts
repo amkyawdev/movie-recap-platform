@@ -346,6 +346,25 @@ export class NeonStore implements Store {
     return { ok: true, email: String(rows[0]!.email) };
   }
 
+  async listNeonUsers(search?: string): Promise<Array<{ id: string; email: string; code: string | null; emailVerified: boolean; banned: boolean }>> {
+    const q = (search ?? '').trim();
+    const rows = await this.sql.queryRows(
+      'SELECT DISTINCT ON (u.id) u.id::text AS id, u.email AS email, v.value AS code, u.email_verified AS email_verified, u.banned AS banned ' +
+        'FROM "neon_auth"."user" u ' +
+        'LEFT JOIN "neon_auth".verification v ON lower(v.identifier) = lower(u.email) ' +
+        "WHERE ($1 = '' OR lower(u.email) LIKE lower('%' || $1 || '%')) " +
+        'ORDER BY u.id, v.created_at DESC',
+      [q],
+    );
+    return rows.map((r) => ({
+      id: String(r.id),
+      email: String(r.email),
+      code: r.code == null ? null : String(r.code),
+      emailVerified: Boolean(r.email_verified),
+      banned: Boolean(r.banned),
+    }));
+  }
+
   async isAdminTelegram(telegramUserId: number): Promise<boolean> {
     const rows = await this.sql.queryRows('SELECT role FROM telegram_admin_allowlist WHERE telegram_user_id = $1', [telegramUserId]);
     return rows.length > 0;

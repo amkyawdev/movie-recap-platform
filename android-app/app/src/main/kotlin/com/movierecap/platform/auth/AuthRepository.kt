@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 
+/** Thrown when a registration is awaiting admin approval (HTTP 202 pending_approval). */
+class PendingApprovalException : Exception("Your registration is pending admin approval. You will be able to sign in once an admin approves it.")
+
 /**
  * AuthRepository: email-OTP registration/login, refresh rotation, session
  * management and Telegram pairing-code generation. All credentials are handled
@@ -19,18 +22,30 @@ class AuthRepository(
 ) {
     // ---- OTP ---------------------------------------------------------------
     suspend fun requestOtp(email: String): OtpResponse {
+        val res = client.post("/auth/login", Json.json.encodeToString(OtpRequest(email)))
+        res.use { body ->
+            return Json.json.decodeFromString<OtpResponse>(body.body!!.string())
+        }
+    }
+
+    /** Registration: hits /auth/register, which rejects an email already in use. */
+    suspend fun requestOtpForRegistration(email: String): OtpResponse {
         val res = client.post("/auth/register", Json.json.encodeToString(OtpRequest(email)))
         res.use { body ->
             return Json.json.decodeFromString<OtpResponse>(body.body!!.string())
         }
     }
 
-    suspend fun verifyOtp(email: String, code: String, deviceId: String, deviceName: String?): AuthResult {
+    suspend fun verifyOtp(email: String, code: String, deviceId: String, deviceName: String?, displayName: String? = null): AuthResult {
         val res = client.post(
             "/auth/verify-otp",
-            Json.json.encodeToString(OtpVerifyRequest(email, code, deviceId, deviceName)),
+            Json.json.encodeToString(OtpVerifyRequest(email, code, deviceId, deviceName, displayName)),
         )
         res.use { body ->
+            if (body.code == 202) {
+                // Pending admin approval (registration not yet accepted).
+                throw PendingApprovalException()
+            }
             val result = Json.json.decodeFromString<AuthResult>(body.body!!.string())
             tokenStore.save(
                 StoredTokens(

@@ -15,6 +15,7 @@ data class OtpVerifyRequest(
     val code: String,
     val deviceId: String,
     val deviceName: String? = null,
+    val displayName: String? = null,
 )
 
 @Serializable

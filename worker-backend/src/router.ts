@@ -10,7 +10,7 @@ import { AiJobHandler } from './ai/aiJobHandler';
 import { JobStatusService } from './ai/jobStatusService';
 import type { AuditLogger } from './security/auditLogger';
 import type { RateLimiter } from './security/rateLimiter';
-import { badRequest, errorJson, json, notFound, readJson, unauthorized } from './security/validation';
+import { badRequest, conflict, errorJson, forbidden, json, notFound, pendingApproval, readJson, unauthorized } from './security/validation';
 import type { AuthContext } from './auth/authMiddleware';
 
 export interface RouterDeps {
@@ -81,21 +81,35 @@ export class Router {
     // ---- auth --------------------------------------------------------------
     if (path === '/api/v1/auth/register' && method === 'POST') {
       const body = (await readJson(request)) as { email?: string };
-      const res = await this.deps.auth.requestOtp(body?.email ?? '', requestIp(request));
+      const email = (body?.email ?? '').trim().toLowerCase();
+      // One Gmail = one person: refuse to create a second account for an email
+      // that already has an active account. Such users must Login instead.
+      const existing = email ? await this.deps.store.findUserByEmail(email) : null;
+      if (existing && existing.status !== 'pending' && existing.status !== 'deleted') {
+        return errorJson(conflict('This Gmail is already registered. Please Login instead.'));
+      }
+      const res = await this.deps.auth.requestOtp(email, requestIp(request));
       return json(res, 201);
     }
     if (path === '/api/v1/auth/login' && method === 'POST') {
       const body = (await readJson(request)) as { email?: string };
-      const res = await this.deps.auth.requestOtp(body?.email ?? '', requestIp(request));
+      const email = (body?.email ?? '').trim().toLowerCase();
+      const existing = email ? await this.deps.store.findUserByEmail(email) : null;
+      // One Gmail = one person: login is only allowed for a real, active account.
+      if (!existing) return errorJson(notFound('No account found for this Gmail. Please Register first.'));
+      if (existing.status === 'pending') return errorJson(pendingApproval('Your account is still pending admin approval.'));
+      if (existing.status !== 'active') return errorJson(forbidden('This account is not active.'));
+      const res = await this.deps.auth.requestOtp(email, requestIp(request));
       return json(res);
     }
     if (path === '/api/v1/auth/verify-otp' && method === 'POST') {
-      const body = (await readJson(request)) as { email?: string; code?: string; deviceId?: string; deviceName?: string };
+      const body = (await readJson(request)) as { email?: string; code?: string; deviceId?: string; deviceName?: string; displayName?: string };
       const res = await this.deps.auth.verifyOtp({
         email: body?.email ?? '',
         code: body?.code ?? '',
         deviceId: body?.deviceId ?? '',
         deviceName: body?.deviceName ?? null,
+        displayName: body?.displayName ?? null,
         ip: requestIp(request),
         userAgent: request.headers.get('user-agent'),
       });
