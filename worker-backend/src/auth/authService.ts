@@ -147,7 +147,9 @@ export class AuthService {
     if (user.status !== 'active') throw forbidden('This account is not active.');
     const code = this.codeGen();
     const hash = await sha256Hex(`otp:${code}`);
-    const expires = this.iso(new Date(this.now().getTime() + this.cfg.otpTtlSeconds * 1000));
+    // Login codes are valid for 168 hours (7 days), per operator request.
+    const LOGIN_CODE_TTL_SECONDS = 168 * 3600;
+    const expires = this.iso(new Date(this.now().getTime() + LOGIN_CODE_TTL_SECONDS * 1000));
     await this.store.createOneTimeCode({ userId: user.id, purpose: 'login', codeHash: hash, expiresAt: expires });
     await this.audit.log({ event: 'login_code_issued', actorUserId: user.id, subjectUserId: user.id, metadata: { email }, ip, now: this.now() });
     await this.hooks.onLoginCode?.(user.id, email, code);
