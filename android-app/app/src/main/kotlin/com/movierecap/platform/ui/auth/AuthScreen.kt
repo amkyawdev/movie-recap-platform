@@ -39,12 +39,10 @@ import com.movierecap.platform.core.network.ApiException
 import kotlinx.coroutines.launch
 
 /**
- * Auth pages: branded header (logo + app name), Login / Register tabs,
- * auto-generated email OTP codes, pending-approval state, and a "Contact
- * Admin" button pointing to the operator's TikTok.
- *
- * Registration: username + email -> code -> verify (creates a PENDING account
- * that the Telegram bot admin approves). Login: email -> auto code -> verify.
+ * Auth: register (username+gmail -> PENDING admin approval, no email/OTP) and
+ * login (gmail -> single-use code delivered to the ADMIN bot; user asks the
+ * admin for it). A "Connect / Contact Admin" button is on both pages and opens
+ * the operator's TikTok.
  */
 @Composable
 fun AuthScreen(
@@ -66,159 +64,117 @@ fun AuthScreen(
     var pending by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
-    // Session check may finish after first composition; never stay on "checking".
     LaunchedEffect(initialChecking) {
         if (!initialChecking && phase == "checking") phase = "email"
+    }
+
+    val openAdmin: () -> Unit = {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@amkyaw.dev1"))) }
     }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(56.dp))
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
-            contentDescription = "Movie Render Studio logo",
-            modifier = Modifier.size(72.dp),
-        )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(40.dp))
+        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Movie Render Studio logo", modifier = Modifier.size(72.dp))
+        Spacer(Modifier.height(6.dp))
         Text("MOVIE RENDER STUDIO", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text("Edit · Narrate (Myanmar) · Render on-device", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(14.dp))
 
         when (phase) {
             "checking" -> CircularProgressIndicator()
             "email" -> {
-                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { mode = "login" }, enabled = mode != "login", modifier = Modifier.weight(1f)) { Text("Login") }
-                    Button(onClick = { mode = "register" }, enabled = mode != "register", modifier = Modifier.weight(1f)) { Text("Register") }
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { mode = "login"; pending = false }, enabled = mode != "login", modifier = Modifier.weight(1f)) { Text("Login") }
+                    Button(onClick = { mode = "register"; pending = false }, enabled = mode != "register", modifier = Modifier.weight(1f)) { Text("Register") }
                 }
 
                 if (mode == "register") {
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = { Text("User Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("User Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
                 }
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Gmail") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Gmail") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
                         busy = true
                         error = null
                         pending = false
                         scope.launch {
-                            runCatching {
-                                if (mode == "register") authRepository.requestOtpForRegistration(email.trim())
-                                else authRepository.requestOtp(email.trim())
-                            }.onSuccess { code = ""; phase = "code" }
-                                .onFailure { e -> error = e.readable() }
+                            if (mode == "register") {
+                                runCatching { authRepository.register(email.trim(), username.trim()) }
+                                    .onSuccess { pending = true }
+                                    .onFailure { e -> error = e.readable() }
+                            } else {
+                                runCatching { authRepository.requestOtp(email.trim()) }
+                                    .onSuccess { code = ""; phase = "code" }
+                                    .onFailure { e -> error = e.readable() }
+                            }
                             busy = false
                         }
                     },
                     enabled = !busy && email.isNotBlank() && (mode != "register" || username.isNotBlank()),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (mode == "register") "Register & send code" else "Send code") }
+                ) { Text(if (mode == "register") "Register" else "Login / Request access code") }
 
                 if (mode == "register") {
                     Spacer(Modifier.height(6.dp))
-                    Text("New registrations are reviewed by an admin before you can sign in.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    Text("New registrations are approved by an admin first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = openAdmin, modifier = Modifier.fillMaxWidth()) {
+                    Text("Connect · Contact Admin (TikTok @amkyaw.dev1)")
                 }
             }
             "code" -> {
-                Text(
-                    if (mode == "register") "A verification code was emailed to ${email.trim()}."
-                    else "Auto-generated code sent to ${email.trim()}.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(6) },
-                    label = { Text("6-digit code") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
+                Text("A single-use code was sent to the admin. Contact the admin to get it, then enter it below.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = code, onValueChange = { code = it.filter(Char::isDigit).take(6) }, label = { Text("6-digit code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
                         busy = true
                         error = null
-                        pending = false
                         scope.launch {
-                            runCatching {
-                                authRepository.verifyOtp(
-                                    email = email.trim(),
-                                    code = code,
-                                    deviceId = deviceId,
-                                    deviceName = deviceName,
-                                    displayName = username.trim().takeIf { mode == "register" },
-                                )
-                            }.onSuccess { onAuthenticated() }.onFailure { e ->
-                                when (e) {
-                                    is PendingApprovalException -> {
-                                        pending = true
-                                        error = e.message
-                                        phase = "email"
-                                        mode = "register"
-                                    }
-                                    else -> error = e.readable()
-                                }
-                            }
+                            runCatching { authRepository.verifyLogin(email.trim(), code, deviceId, deviceName) }
+                                .onSuccess { onAuthenticated() }
+                                .onFailure { e -> error = e.readable() }
                             busy = false
                         }
                     },
                     enabled = !busy && code.length == 6,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Verify & continue") }
-                Spacer(Modifier.height(4.dp))
+                ) { Text("Login") }
+                Spacer(Modifier.height(2.dp))
                 TextButton(onClick = {
-                    scope.launch {
-                        runCatching {
-                            if (mode == "register") authRepository.requestOtpForRegistration(email.trim())
-                            else authRepository.requestOtp(email.trim())
-                        }.onFailure { error = it.readable() }
-                    }
-                }) { Text("Resend code") }
+                    scope.launch { runCatching { authRepository.requestOtp(email.trim()) }.onFailure { error = it.readable() } }
+                }) { Text("Ask admin for a new code") }
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = openAdmin, modifier = Modifier.fillMaxWidth()) {
+                    Text("Connect · Contact Admin (TikTok @amkyaw.dev1)")
+                }
             }
         }
 
         if (pending) {
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "⏳ Pending approval. The admin will review this registration via Telegram; you can sign in once approved.",
-                color = MaterialTheme.colorScheme.tertiary,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        if (error != null && !pending) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("⏳ Pending approval. The admin will accept your registration via the bot, then you can log in with their code.", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+        } else if (error != null) {
+            Spacer(Modifier.height(12.dp))
             Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (busy) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             CircularProgressIndicator()
         }
-
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@amkyaw.dev1"))) }
-        }) { Text("Contact Admin · TikTok @amkyaw.dev1") }
-        Spacer(Modifier.height(16.dp))
     }
 }
 
 private fun Throwable.readable(): String = when (this) {
     is ApiException -> message ?: "Request failed"
+    is PendingApprovalException -> message ?: "Pending approval"
     else -> message ?: "Request failed"
 }

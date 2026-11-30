@@ -5,7 +5,7 @@ import { randomNumericCode, randomToken, randomUuid, sha256Hex } from '../securi
 import type { RateLimiter } from '../security/rateLimiter';
 import { TokenService } from '../security/tokenService';
 import {
-  badRequest, forbidden, notFound, notImplemented, pendingApproval, tooManyRequests, unauthorized,
+  badRequest, conflict, forbidden, notFound, notImplemented, pendingApproval, tooManyRequests, unauthorized,
 } from '../security/validation';
 import type { EmailProvider } from './emailProvider';
 
@@ -17,9 +17,11 @@ export interface AuthResult {
   user: { id: number; email: string; displayName: string | null; status: string; roles: string[] };
 }
 
-/** Hook run when a brand-new account is created and awaits admin approval. */
+/** Hooks the worker wires to Telegram so no email/domain is needed. */
 export interface AuthHooks {
   onNewRegistration?: (userId: number, email: string) => Promise<void>;
+  /** A single-use login code was issued; deliver it ONLY to the admin bot. */
+  onLoginCode?: (userId: number, email: string, code: string) => Promise<void>;
 }
 
 export class AuthService {
@@ -106,6 +108,70 @@ export class AuthService {
     );
 
     return { ok: true, message: 'If an account exists for this email, a verification code has been sent.' };
+  }
+
+  /**
+   * Registration WITHOUT email-OTP: creates a PENDING account that an admin
+   * approves via the Telegram bot. The bot is notified (onNewRegistration).
+   */
+  async registerPending(emailRaw: string, displayName: string | null, ip: string | null): Promise<{ userId: number; email: string; pending: boolean }> {
+    const email = this.normalize(emailRaw);
+    const existing = await this.store.findUserByEmail(email);
+    if (!existing) {
+      const created = await this.store.createUser(email, displayName?.trim() ? displayName.trim() : null);
+      await this.store.addIdentity(created.id, 'email_otp', `email:${email}`, {});
+      await this.store.addRole(created.id, 'user');
+      await this.store.setUserStatus(created.id, 'pending');
+      await this.audit.log({ event: 'registration_pending', actorUserId: created.id, subjectUserId: created.id, metadata: { email }, ip, now: this.now() });
+      await this.hooks.onNewRegistration?.(created.id, email);
+      return { userId: created.id, email, pending: true };
+    }
+    if (existing.status === 'pending') {
+      await this.audit.log({ event: 'registration_pending_resent', actorUserId: existing.id, subjectUserId: existing.id, metadata: { email }, ip, now: this.now() });
+      await this.hooks.onNewRegistration?.(existing.id, email);
+      return { userId: existing.id, email, pending: true };
+    }
+    throw conflict('This Gmail is already registered. Please Login instead.');
+  }
+
+  /**
+   * Login WITHOUT email-OTP: generates a single-use code delivered ONLY to the
+   * Telegram bot (admin). The user must ask the admin for the code — there is
+   * no auto code sent to the user, and no email.
+   */
+  async issueLoginCode(emailRaw: string, ip: string | null): Promise<{ userId: number; email: string }> {
+    const email = this.normalize(emailRaw);
+    const user = await this.store.findUserByEmail(email);
+    if (!user) throw notFound('No account found for this Gmail. Please Register first.');
+    if (user.status === 'pending') throw pendingApproval('Your account is still pending admin approval.');
+    if (user.status !== 'active') throw forbidden('This account is not active.');
+    const code = this.codeGen();
+    const hash = await sha256Hex(`otp:${code}`);
+    const expires = this.iso(new Date(this.now().getTime() + this.cfg.otpTtlSeconds * 1000));
+    await this.store.createOneTimeCode({ userId: user.id, purpose: 'login', codeHash: hash, expiresAt: expires });
+    await this.audit.log({ event: 'login_code_issued', actorUserId: user.id, subjectUserId: user.id, metadata: { email }, ip, now: this.now() });
+    await this.hooks.onLoginCode?.(user.id, email, code);
+    return { userId: user.id, email };
+  }
+
+  /** Verifies a single-use login code (delivered via the bot) and opens a session. */
+  async verifyLoginCode(opts: {
+    email: string; code: string; deviceId: string; deviceName: string | null;
+    ip: string | null; userAgent: string | null;
+  }): Promise<AuthResult> {
+    const email = this.normalize(opts.email);
+    const codeHash = await sha256Hex(`otp:${opts.code}`);
+    const record = await this.store.findOneTimeCode('login', codeHash);
+    if (!record) throw badRequest('Invalid or expired code');
+    if (record.consumedAt) throw badRequest('Code already used. Ask the admin for a new one.');
+    if (new Date(record.expiresAt).getTime() < this.now().getTime()) throw badRequest('Invalid or expired code');
+    const user = record.userId ? await this.store.findUserById(record.userId) : null;
+    if (!user || user.status !== 'active') throw forbidden('Account is not active.');
+    await this.store.consumeOneTimeCode(record.id, this.iso(this.now()));
+    await this.store.setLastLogin(user.id, this.iso(this.now()));
+    const session = await this.createSession(user.id, { deviceId: opts.deviceId, deviceName: opts.deviceName, ip: opts.ip, userAgent: opts.userAgent });
+    await this.audit.log({ event: 'login', actorUserId: user.id, subjectUserId: user.id, metadata: { device: opts.deviceName, sessionId: session.sessionId }, ip: opts.ip, now: this.now() });
+    return { ...session, user: await this.userView(user.id) };
   }
 
   /** Exchange a verified OTP for a new session (used by both register & login). */

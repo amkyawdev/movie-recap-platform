@@ -21,6 +21,7 @@ class AuthRepository(
     private val tokenStore: TokenStore,
 ) {
     // ---- OTP ---------------------------------------------------------------
+    /** Login step 1: requests a single-use code delivered to the ADMIN bot only. */
     suspend fun requestOtp(email: String): OtpResponse {
         val res = client.post("/auth/login", Json.json.encodeToString(OtpRequest(email)))
         res.use { body ->
@@ -28,11 +29,25 @@ class AuthRepository(
         }
     }
 
-    /** Registration: hits /auth/register, which rejects an email already in use. */
-    suspend fun requestOtpForRegistration(email: String): OtpResponse {
-        val res = client.post("/auth/register", Json.json.encodeToString(OtpRequest(email)))
+    /** Registration (no email/OTP): creates a PENDING account for admin approval. */
+    suspend fun register(email: String, displayName: String?): RegisterResult {
+        val res = client.post("/auth/register", Json.json.encodeToString(RegisterRequest(email, displayName)))
         res.use { body ->
-            return Json.json.decodeFromString<OtpResponse>(body.body!!.string())
+            return Json.json.decodeFromString<RegisterResult>(body.body!!.string())
+        }
+    }
+
+    /** Login step 2: verifies the single-use code the user got from the admin. */
+    suspend fun verifyLogin(email: String, code: String, deviceId: String, deviceName: String?): AuthResult {
+        val res = client.post(
+            "/auth/verify-login",
+            Json.json.encodeToString(LoginVerifyRequest(email, code, deviceId, deviceName)),
+        )
+        res.use { body ->
+            val result = Json.json.decodeFromString<AuthResult>(body.body!!.string())
+            tokenStore.save(StoredTokens(accessToken = result.accessToken, refreshToken = result.refreshToken))
+            client.setAccessToken(result.accessToken)
+            return result
         }
     }
 

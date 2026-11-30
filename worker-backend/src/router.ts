@@ -80,26 +80,28 @@ export class Router {
 
     // ---- auth --------------------------------------------------------------
     if (path === '/api/v1/auth/register' && method === 'POST') {
-      const body = (await readJson(request)) as { email?: string };
-      const email = (body?.email ?? '').trim().toLowerCase();
-      // One Gmail = one person: refuse to create a second account for an email
-      // that already has an active account. Such users must Login instead.
-      const existing = email ? await this.deps.store.findUserByEmail(email) : null;
-      if (existing && existing.status !== 'pending' && existing.status !== 'deleted') {
-        return errorJson(conflict('This Gmail is already registered. Please Login instead.'));
-      }
-      const res = await this.deps.auth.requestOtp(email, requestIp(request));
-      return json(res, 201);
+      const body = (await readJson(request)) as { email?: string; displayName?: string };
+      // No email/OTP: creates a PENDING account; the admin accepts via the bot.
+      const res = await this.deps.auth.registerPending(body?.email ?? '', body?.displayName ?? null, requestIp(request));
+      return json({ ok: true, pending: res.pending, userId: res.userId, message: 'Registration submitted. Wait for admin approval.' }, 201);
     }
     if (path === '/api/v1/auth/login' && method === 'POST') {
       const body = (await readJson(request)) as { email?: string };
-      const email = (body?.email ?? '').trim().toLowerCase();
-      const existing = email ? await this.deps.store.findUserByEmail(email) : null;
-      // One Gmail = one person: login is only allowed for a real, active account.
-      if (!existing) return errorJson(notFound('No account found for this Gmail. Please Register first.'));
-      if (existing.status === 'pending') return errorJson(pendingApproval('Your account is still pending admin approval.'));
-      if (existing.status !== 'active') return errorJson(forbidden('This account is not active.'));
-      const res = await this.deps.auth.requestOtp(email, requestIp(request));
+      // No email/OTP: single-use code delivered to the ADMIN bot only. The user
+      // must ask the admin for it (admin-gated login).
+      const res = await this.deps.auth.issueLoginCode(body?.email ?? '', requestIp(request));
+      return json({ ok: true, email: res.email, message: 'A single-use code was sent to the admin bot. Ask the admin for it.' });
+    }
+    if (path === '/api/v1/auth/verify-login' && method === 'POST') {
+      const body = (await readJson(request)) as { email?: string; code?: string; deviceId?: string; deviceName?: string };
+      const res = await this.deps.auth.verifyLoginCode({
+        email: body?.email ?? '',
+        code: body?.code ?? '',
+        deviceId: body?.deviceId ?? '',
+        deviceName: body?.deviceName ?? null,
+        ip: requestIp(request),
+        userAgent: request.headers.get('user-agent'),
+      });
       return json(res);
     }
     if (path === '/api/v1/auth/verify-otp' && method === 'POST') {

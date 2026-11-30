@@ -82,6 +82,21 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
         admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})),
       );
     },
+    // Login code goes ONLY to the admin bot; users must come ask the admin for it.
+    onLoginCode: async (_userId, userEmail, code) => {
+      const admins = await store.listTelegramAdminIds();
+      const text = [
+        '🔑 LOGIN CODE REQUEST',
+        '',
+        `Email: ${userEmail}`,
+        `Code: ${code}`,
+        '',
+        'Single-use. Give this to the user only when you approve; do not auto-send it.',
+      ].join('\n');
+      await Promise.all(
+        admins.map((tgId) => api.sendMessage(tgId, text).catch(() => {})),
+      );
+    },
   });
 
   const middleware = new AuthMiddleware(store, tokens);

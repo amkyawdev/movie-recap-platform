@@ -7,6 +7,20 @@ import kotlinx.serialization.json.JsonObject
 data class OtpRequest(val email: String)
 
 @Serializable
+data class RegisterRequest(val email: String, val displayName: String? = null)
+
+@Serializable
+data class RegisterResult(val ok: Boolean = false, val pending: Boolean = false, val userId: Long? = null, val message: String? = null)
+
+@Serializable
+data class LoginVerifyRequest(
+    val email: String,
+    val code: String,
+    val deviceId: String,
+    val deviceName: String? = null,
+)
+
+@Serializable
 data class OtpResponse(val ok: Boolean = false, val message: String? = null)
 
 @Serializable

@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     id              BIGSERIAL PRIMARY KEY,
     email           TEXT NOT NULL UNIQUE,             -- normalized lowercase
     display_name    TEXT,
-    status          TEXT NOT NULL DEFAULT 'active'    -- active | banned | deleted
-                    CHECK (status IN ('active','banned','deleted')),
+    status          TEXT NOT NULL DEFAULT 'active'    -- active | banned | deleted | pending
+                    CHECK (status IN ('active','banned','deleted','pending')),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_login_at   TIMESTAMPTZ
