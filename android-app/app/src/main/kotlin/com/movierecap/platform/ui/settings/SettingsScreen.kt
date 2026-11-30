@@ -3,36 +3,49 @@ package com.movierecap.platform.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import com.movierecap.platform.BuildConfig
-import com.movierecap.platform.auth.AppUser
 import com.movierecap.platform.core.security.KeystorePrefs
 import com.movierecap.platform.core.settings.ThemeMode
 import com.movierecap.platform.di.AppContainer
+import com.movierecap.platform.ui.theme.MovieRecapTheme
+import com.movierecap.platform.ui.theme.ScreenColumn
+import com.movierecap.platform.ui.theme.SectionCard
+import com.movierecap.platform.ui.theme.Spacing
+import com.movierecap.platform.ui.theme.ToolButton
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** One provider-credential row (value is never read back from storage). */
+data class SecretFieldState(
+    val title: String,
+    val help: String,
+    val value: String,
+    val isSet: Boolean,
+    val onValueChange: (String) -> Unit,
+    val onSave: () -> Unit,
+    val onClear: () -> Unit,
+)
 
 /**
  * Settings: language, theme, provider credentials (Keystore-backed, never
@@ -46,171 +59,253 @@ fun SettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val settings = container.appSettings
-    var locale by remember { mutableStateOf("en") }
-    var themeMode by remember { mutableStateOf(ThemeMode.DARK.name) }
-    var user by remember { mutableStateOf<AppUser?>(null) }
-    var accountMessage by remember { mutableStateOf<String?>(null) }
+    var locale by rememberSaveable { mutableStateOf("en") }
+    var themeMode by rememberSaveable { mutableStateOf(ThemeMode.DARK.name) }
+    // Stored as a formatted label: AppUser itself is not Bundle-saveable.
+    var userLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Tokens (masked presence, not the value).
-    var hfToken by remember { mutableStateOf("") }
-    var elevenKey by remember { mutableStateOf("") }
-    var openaiKey by remember { mutableStateOf("") }
-    var geminiKey by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
+    var hfToken by rememberSaveable { mutableStateOf("") }
+    var elevenKey by rememberSaveable { mutableStateOf("") }
+    var openaiKey by rememberSaveable { mutableStateOf("") }
+    var geminiKey by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         locale = settings.locale.first()
         themeMode = settings.themeMode.first()
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onBack) { Text("← Back") }
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        }
-
-        // ---- Language & theme ---------------------------------------------
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Language / ဘာသာစကား", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("en" to "English", "my" to "မြန်မာ").forEach { (code, name) ->
-                        Button(
-                            onClick = { scope.launch { settings.setLocale(code); locale = code } },
-                            enabled = locale != code,
-                        ) { Text(name) }
-                    }
+    val secretFields = listOf(
+        SecretFieldState(
+            title = "Hugging Face token",
+            help = "Used for free TTS (facebook/mms-tts-mya). Stored Keystore-encrypted; prefer a server-side vault when available.",
+            value = hfToken,
+            isSet = container.keystorePrefs.has(KeystorePrefs.HF_TOKEN),
+            onValueChange = { hfToken = it },
+            onSave = {
+                scope.launch {
+                    container.keystorePrefs.put(KeystorePrefs.HF_TOKEN, hfToken.trim())
+                    hfToken = ""
+                    message = "Hugging Face token saved (encrypted)."
                 }
-                Text(
-                    "UI translation is rolling out; this preference persists now.",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                Text("Theme", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        Button(
-                            onClick = { scope.launch { settings.setThemeMode(mode); themeMode = mode.name } },
-                            enabled = themeMode != mode.name,
-                        ) { Text(mode.name) }
-                    }
+            },
+            onClear = {
+                scope.launch {
+                    container.keystorePrefs.remove(KeystorePrefs.HF_TOKEN)
+                    message = "Hugging Face token removed."
+                }
+            },
+        ),
+        SecretFieldState(
+            title = "ElevenLabs API key",
+            help = "Optional cloud TTS provider.",
+            value = elevenKey,
+            isSet = container.keystorePrefs.has(KeystorePrefs.ELEVENLABS_API_KEY),
+            onValueChange = { elevenKey = it },
+            onSave = {
+                scope.launch {
+                    container.keystorePrefs.put(KeystorePrefs.ELEVENLABS_API_KEY, elevenKey.trim())
+                    elevenKey = ""
+                    message = "ElevenLabs key saved (encrypted)."
+                }
+            },
+            onClear = {
+                scope.launch {
+                    container.keystorePrefs.remove(KeystorePrefs.ELEVENLABS_API_KEY)
+                    message = "ElevenLabs key removed."
+                }
+            },
+        ),
+        SecretFieldState(
+            title = "OpenAI API key",
+            help = "Reserved for a future server-side provider; not used by the current build.",
+            value = openaiKey,
+            isSet = container.keystorePrefs.has(KeystorePrefs.OPENAI_API_KEY),
+            onValueChange = { openaiKey = it },
+            onSave = {
+                scope.launch {
+                    container.keystorePrefs.put(KeystorePrefs.OPENAI_API_KEY, openaiKey.trim())
+                    openaiKey = ""
+                    message = "OpenAI key saved (encrypted)."
+                }
+            },
+            onClear = {
+                scope.launch {
+                    container.keystorePrefs.remove(KeystorePrefs.OPENAI_API_KEY)
+                    message = "OpenAI key removed."
+                }
+            },
+        ),
+        SecretFieldState(
+            title = "Gemini API key",
+            help = "Reserved for a future server-side provider; not used by the current build.",
+            value = geminiKey,
+            isSet = container.keystorePrefs.has(KeystorePrefs.GEMINI_API_KEY),
+            onValueChange = { geminiKey = it },
+            onSave = {
+                scope.launch {
+                    container.keystorePrefs.put(KeystorePrefs.GEMINI_API_KEY, geminiKey.trim())
+                    geminiKey = ""
+                    message = "Gemini key saved (encrypted)."
+                }
+            },
+            onClear = {
+                scope.launch {
+                    container.keystorePrefs.remove(KeystorePrefs.GEMINI_API_KEY)
+                    message = "Gemini key removed."
+                }
+            },
+        ),
+    )
+
+    LaunchedEffect(Unit) {
+        runCatching { container.authRepository.me() }
+            .onSuccess { userLabel = it?.let { user -> "${user.email} · status ${user.status}" } }
+            .onFailure { accountMessage = it.message }
+    }
+
+    SettingsContent(
+        locale = locale,
+        themeMode = themeMode,
+        userLabel = userLabel ?: accountMessage ?: "Not signed in / checking…",
+        message = message,
+        secretFields = secretFields,
+        onLocaleChange = { code -> scope.launch { settings.setLocale(code); locale = code } },
+        onThemeChange = { mode -> scope.launch { settings.setThemeMode(mode); themeMode = mode.name } },
+        onOpenAccount = onOpenAccount,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsContent(
+    locale: String,
+    themeMode: String,
+    userLabel: String,
+    message: String?,
+    secretFields: List<SecretFieldState>,
+    onLocaleChange: (String) -> Unit,
+    onThemeChange: (ThemeMode) -> Unit,
+    onOpenAccount: () -> Unit,
+) {
+    ScreenColumn {
+        SectionCard {
+            Text("Language / ဘာသာစကား", style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                val languages = listOf("en" to "English", "my" to "မြန်မာ")
+                languages.forEachIndexed { index, (code, name) ->
+                    SegmentedButton(
+                        selected = locale == code,
+                        onClick = { onLocaleChange(code) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = languages.size),
+                    ) { Text(name) }
+                }
+            }
+            Text(
+                "UI translation is rolling out; this preference persists now.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(
+                        selected = themeMode == mode.name,
+                        onClick = { onThemeChange(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
+                    ) { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) }
                 }
             }
         }
 
-        // ---- Providers (credentials stay encrypted on-device) ----------------
         Text("Provider configuration", style = MaterialTheme.typography.titleMedium)
-        SecretFieldCard(
-            title = "Hugging Face token",
-            help = "Used for free TTS (facebook/mms-tts-mya). Stored Keystore-encrypted; prefer a server-side vault when available.",
-            current = hfToken,
-            isSet = container.keystorePrefs.has(KeystorePrefs.HF_TOKEN),
-            onSave = { scope.launch {
-                container.keystorePrefs.put(KeystorePrefs.HF_TOKEN, hfToken.trim())
-                hfToken = ""
-                message = "Hugging Face token saved (encrypted)."
-            } },
-            onClear = { scope.launch { container.keystorePrefs.remove(KeystorePrefs.HF_TOKEN); message = "Hugging Face token removed." } },
-            onValueChange = { hfToken = it },
-        )
-        SecretFieldCard(
-            title = "ElevenLabs API key",
-            help = "Optional cloud TTS provider.",
-            current = elevenKey,
-            isSet = container.keystorePrefs.has(KeystorePrefs.ELEVENLABS_API_KEY),
-            onSave = { scope.launch {
-                container.keystorePrefs.put(KeystorePrefs.ELEVENLABS_API_KEY, elevenKey.trim())
-                elevenKey = ""
-                message = "ElevenLabs key saved (encrypted)."
-            } },
-            onClear = { scope.launch { container.keystorePrefs.remove(KeystorePrefs.ELEVENLABS_API_KEY); message = "ElevenLabs key removed." } },
-            onValueChange = { elevenKey = it },
-        )
-        SecretFieldCard(
-            title = "OpenAI API key",
-            help = "Reserved for a future server-side provider; not used by the current build.",
-            current = openaiKey,
-            isSet = container.keystorePrefs.has(KeystorePrefs.OPENAI_API_KEY),
-            onSave = { scope.launch { container.keystorePrefs.put(KeystorePrefs.OPENAI_API_KEY, openaiKey.trim()); openaiKey = ""; message = "OpenAI key saved (encrypted)." } },
-            onClear = { scope.launch { container.keystorePrefs.remove(KeystorePrefs.OPENAI_API_KEY); message = "OpenAI key removed." } },
-            onValueChange = { openaiKey = it },
-        )
-        SecretFieldCard(
-            title = "Gemini API key",
-            help = "Reserved for a future server-side provider; not used by the current build.",
-            current = geminiKey,
-            isSet = container.keystorePrefs.has(KeystorePrefs.GEMINI_API_KEY),
-            onSave = { scope.launch { container.keystorePrefs.put(KeystorePrefs.GEMINI_API_KEY, geminiKey.trim()); geminiKey = ""; message = "Gemini key saved (encrypted)." } },
-            onClear = { scope.launch { container.keystorePrefs.remove(KeystorePrefs.GEMINI_API_KEY); message = "Gemini key removed." } },
-            onValueChange = { geminiKey = it },
-        )
+        secretFields.forEach { field -> SecretFieldCard(field) }
         Text(
             "Security: provider credentials you enter here are stored with Android Keystore-backed AES-GCM on this device only. A server-side vault (Cloudflare Worker secrets) never ships the token to the app and is preferred when available; the tradeoff of device-local keys is that a compromised device could in principle read them.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.tertiary,
         )
-        if (message != null) Text(message.orEmpty(), color = MaterialTheme.colorScheme.primary)
+        if (message != null) {
+            Text(message, color = MaterialTheme.colorScheme.primary)
+        }
 
-        // ---- Active user (read-only) ----------------------------------------
         Text("Active user", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LaunchedEffect(Unit) {
-                    runCatching { container.authRepository.me() }
-                        .onSuccess { user = it }
-                        .onFailure { accountMessage = it.message }
-                }
-                Text(
-                    user?.let { "${it.email} · status ${it.status}" } ?: accountMessage ?: "Not signed in / checking…",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(onClick = onOpenAccount) { Text("Manage account & sessions") }
-            }
+        SectionCard {
+            Text(userLabel, style = MaterialTheme.typography.bodyMedium)
+            ToolButton("Manage account & sessions", onClick = onOpenAccount, modifier = Modifier.fillMaxWidth())
         }
 
-        // ---- About / docs ----------------------------------------------------
         Text("About", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Movie Render Studio build ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) — native Android (Media3 Transformer) renderer.", style = MaterialTheme.typography.bodySmall)
-                Text("WebGL preview is a visualization only; final MP4 is rendered natively on-device.", style = MaterialTheme.typography.bodySmall)
-                Text("Admin/Telegram control and resource manifests are server-side; see docs/CLOUDFLARE_DEPLOYMENT.md.", style = MaterialTheme.typography.bodySmall)
-            }
+        SectionCard {
+            Text(
+                "Movie Render Studio build ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) — native Android (Media3 Transformer) renderer.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "WebGL preview is a visualization only; final MP4 is rendered natively on-device.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "Admin/Telegram control and resource manifests are server-side; see docs/CLOUDFLARE_DEPLOYMENT.md.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun SecretFieldCard(
-    title: String,
-    help: String,
-    current: String,
-    isSet: Boolean,
-    onSave: () -> Unit,
-    onClear: () -> Unit,
-    onValueChange: (String) -> Unit,
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(if (isSet) "set (encrypted)" else "not set", style = MaterialTheme.typography.labelSmall, color = if (isSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
-            }
-            OutlinedTextField(
-                value = current,
-                onValueChange = onValueChange,
-                label = { Text(if (isSet) "Replace (leave blank to keep)" else "Paste token") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+private fun SecretFieldCard(field: SecretFieldState) {
+    SectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(field.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                if (field.isSet) "set (encrypted)" else "not set",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (field.isSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSave, enabled = current.isNotBlank()) { Text("Save") }
-                OutlinedButton(onClick = onClear, enabled = isSet) { Text("Clear") }
-            }
-            Text(help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         }
+        OutlinedTextField(
+            value = field.value,
+            onValueChange = field.onValueChange,
+            label = { Text(if (field.isSet) "Replace (leave blank to keep)" else "Paste token") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            ToolButton("Save", onClick = field.onSave, enabled = field.value.isNotBlank(), primary = true)
+            ToolButton("Clear", onClick = field.onClear, enabled = field.isSet)
+        }
+        Text(field.help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+    }
+}
+
+@Preview(name = "Settings 360x640 light", widthDp = 360, heightDp = 640, showBackground = true)
+@Composable
+private fun SettingsLightPreview() {
+    MovieRecapTheme(darkTheme = false) {
+        SettingsContent(
+            locale = "en", themeMode = "DARK", userLabel = "user@gmail.com · status ACTIVE", message = null,
+            secretFields = listOf(SecretFieldState("Hugging Face token", "Used for free TTS.", "", true, {}, {}, {})),
+            onLocaleChange = {}, onThemeChange = {}, onOpenAccount = {},
+        )
+    }
+}
+
+@Preview(name = "Settings 411x891 dark fontScale 1.5", widthDp = 411, heightDp = 891, fontScale = 1.5f, showBackground = true)
+@Composable
+private fun SettingsDarkLargeFontPreview() {
+    MovieRecapTheme(darkTheme = true) {
+        SettingsContent(
+            locale = "my", themeMode = "SYSTEM", userLabel = "Not signed in / checking…", message = "Hugging Face token saved (encrypted).",
+            secretFields = listOf(SecretFieldState("ElevenLabs API key", "Optional cloud TTS provider.", "sk-…", false, {}, {}, {})),
+            onLocaleChange = {}, onThemeChange = {}, onOpenAccount = {},
+        )
     }
 }
