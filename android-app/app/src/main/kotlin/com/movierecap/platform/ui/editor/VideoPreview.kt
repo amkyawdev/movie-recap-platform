@@ -90,8 +90,7 @@ fun VideoSequencePreview(
         }
     }
 
-    val projectTimeMs = positionMs + timelineStartMs
-    val activeCue = subtitles.firstOrNull { projectTimeMs >= it.startMs && projectTimeMs < it.endMs }
+    val activeCue = activeCueAt(subtitles, positionMs + timelineStartMs)
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         if (uris.isEmpty()) {
@@ -126,6 +125,13 @@ fun VideoSequencePreview(
         }
     }
 }
+
+/**
+ * Cue visible at [timeMs] of the project timeline (start inclusive, end
+ * exclusive). Mirrors the selection rule used by the export burn-in layer.
+ */
+internal fun activeCueAt(cues: List<SrtCue>, timeMs: Long): SrtCue? =
+    cues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs }
 
 /**
  * Subtitle text at the configured position/size. The export pipeline fixes its
