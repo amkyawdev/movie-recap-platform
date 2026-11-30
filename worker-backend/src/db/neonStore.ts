@@ -4,6 +4,8 @@ import type {
   ResourceVersion, Session, Store, TelegramLink, User,
 } from './store';
 
+const NEON_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Production Store implementation against Neon serverless Postgres.
  * All mutable statements are parameterized; credentials come from DATABASE_URL.
@@ -299,6 +301,49 @@ export class NeonStore implements Store {
   async listTelegramAdminIds(): Promise<number[]> {
     const rows = await this.sql.queryRows('SELECT telegram_user_id FROM telegram_admin_allowlist');
     return rows.map((r) => Number(r.telegram_user_id));
+  }
+
+  async listNeonPendingUsers(): Promise<Array<{ id: string; email: string; name: string | null; createdAt: string }>> {
+    const rows = await this.sql.queryRows(
+      "SELECT id::text AS id, email, name, to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at " +
+        'FROM "neon_auth"."user" WHERE email_verified = false AND banned = false ORDER BY created_at ASC',
+    );
+    return rows.map((r) => ({
+      id: String(r.id),
+      email: String(r.email),
+      name: r.name == null ? null : String(r.name),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  async approveNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+    const id = NEON_UUID_RE.test(ref.trim()) ? ref.trim() : null;
+    const rows = id
+      ? await this.sql.queryRows(
+          'UPDATE "neon_auth"."user" SET email_verified = true, banned = false, ban_reason = NULL, ban_expires = NULL WHERE id = $1::uuid RETURNING email',
+          [id],
+        )
+      : await this.sql.queryRows(
+          'UPDATE "neon_auth"."user" SET email_verified = true, banned = false, ban_reason = NULL, ban_expires = NULL WHERE lower(email) = lower($1) RETURNING email',
+          [ref.trim()],
+        );
+    if (rows.length === 0) return { ok: false, error: 'User not found' };
+    return { ok: true, email: String(rows[0]!.email) };
+  }
+
+  async rejectNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+    const id = NEON_UUID_RE.test(ref.trim()) ? ref.trim() : null;
+    const rows = id
+      ? await this.sql.queryRows(
+          'UPDATE "neon_auth"."user" SET banned = true, ban_reason = \'rejected by admin\', ban_expires = NULL WHERE id = $1::uuid RETURNING email',
+          [id],
+        )
+      : await this.sql.queryRows(
+          'UPDATE "neon_auth"."user" SET banned = true, ban_reason = \'rejected by admin\', ban_expires = NULL WHERE lower(email) = lower($1) RETURNING email',
+          [ref.trim()],
+        );
+    if (rows.length === 0) return { ok: false, error: 'User not found' };
+    return { ok: true, email: String(rows[0]!.email) };
   }
 
   async isAdminTelegram(telegramUserId: number): Promise<boolean> {

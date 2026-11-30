@@ -120,15 +120,15 @@ export class TelegramCommands {
 
   /** Handles an inline button press; re-renders the message with the result. */
   async handleCallback(telegramUserId: number, data: string): Promise<CallbackReply> {
-    // Registration-review buttons (see index.ts onNewRegistration).
-    const approveMatch = /^approve:(\d+)$/.exec(data);
-    const rejectMatch = /^reject:(\d+)$/.exec(data);
+    // Registration-review buttons (Neon Auth user id is a UUID or email).
+    const approveMatch = /^approve:(.+)$/.exec(data);
+    const rejectMatch = /^reject:(.+)$/.exec(data);
     if (approveMatch || rejectMatch) {
-      const targetId = Number(approveMatch ? approveMatch[1] : rejectMatch![1]);
+      const ref = approveMatch ? approveMatch[1]! : rejectMatch![1]!;
       try {
         const text = approveMatch
-          ? await this.approveUser(telegramUserId, String(targetId))
-          : await this.rejectUser(telegramUserId, String(targetId));
+          ? await this.approveUser(telegramUserId, ref)
+          : await this.rejectUser(telegramUserId, ref);
         const keyboard = (await this.deps.adminGuard.isAdmin(telegramUserId)) ? this.adminPanelMenu() : null;
         return { text, keyboard };
       } catch (e) {
@@ -312,15 +312,15 @@ export class TelegramCommands {
     ].join('\n');
   }
 
-  // ---- registration approval (pending → active | deleted) -------------------
+  // ---- registration approval (Neon Auth users: unverified -> approve/reject) --
   private async pending(telegramUserId: number): Promise<string> {
     await this.requireAdmin(telegramUserId);
-    const pend = (await this.deps.store.listUsers('', 1000, 0)).filter((u) => u.status === 'pending');
+    const pend = await this.deps.store.listNeonPendingUsers();
     if (pend.length === 0) return '✅ No registrations awaiting approval.';
     return [
-      '⏳ Pending approvals:',
+      '⏳ Pending approvals (Neon Auth):',
       '',
-      ...pend.map((u) => `#${u.id} ${u.email} (created ${u.createdAt ?? '?'})`),
+      ...pend.map((u) => `#${u.id.slice(0, 8)} ${u.email} (${u.name ?? 'unnamed'})`),
       '',
       'Approve: /approve <id|email>   Reject: /reject <id|email>',
     ].join('\n');
@@ -329,23 +329,19 @@ export class TelegramCommands {
   private async approveUser(telegramUserId: number, ref: string): Promise<string> {
     await this.requireAdmin(telegramUserId);
     if (!ref) return 'Usage: /approve <id|email>';
-    const u = await this.findUser(ref);
-    if (u.status !== 'pending') return `User ${u.email} is not pending (status: ${u.status}).`;
-    await this.deps.store.setUserStatus(u.id, 'active');
-    await this.deps.audit.log({ event: 'approve', actorType: 'telegram', actorUserId: u.id, subjectUserId: u.id, metadata: { telegramUserId }, now: this.deps.now?.() });
-    return `✅ Approved ${u.email} (user #${u.id}). They can now sign in.`;
+    const res = await this.deps.store.approveNeonUser(ref);
+    if (!res.ok) return `❌ ${res.error ?? 'approval failed'}`;
+    await this.deps.audit.log({ event: 'approve', actorType: 'telegram', metadata: { telegramUserId, email: res.email }, now: this.deps.now?.() });
+    return `✅ Approved ${res.email}. They can now sign in.`;
   }
 
   private async rejectUser(telegramUserId: number, ref: string): Promise<string> {
     await this.requireAdmin(telegramUserId);
     if (!ref) return 'Usage: /reject <id|email>';
-    const u = await this.findUser(ref);
-    if (u.status === 'deleted') return `User ${u.email} is already removed.`;
-    await this.deps.store.setUserStatus(u.id, 'deleted');
-    const link = await this.deps.store.getTelegramLinkByUserId(u.id);
-    if (link) await this.deps.store.unlinkTelegram(u.id, this.deps.now?.()?.toISOString() ?? new Date().toISOString());
-    await this.deps.audit.log({ event: 'reject', actorType: 'telegram', actorUserId: u.id, subjectUserId: u.id, metadata: { telegramUserId }, now: this.deps.now?.() });
-    return `❌ Rejected & removed ${u.email} (user #${u.id}).`;
+    const res = await this.deps.store.rejectNeonUser(ref);
+    if (!res.ok) return `❌ ${res.error ?? 'rejection failed'}`;
+    await this.deps.audit.log({ event: 'reject', actorType: 'telegram', metadata: { telegramUserId, email: res.email }, now: this.deps.now?.() });
+    return `❌ Rejected & removed ${res.email}.`;
   }
 }
 

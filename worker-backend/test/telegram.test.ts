@@ -199,7 +199,7 @@ describe('telegram inline menu', () => {
   });
 });
 
-describe('telegram registration approval', () => {
+describe('telegram registration approval (Neon Auth users)', () => {
   async function adminDeps() {
     const { store, commands } = build();
     const admin = await store.createUser('boss@example.com', null);
@@ -207,37 +207,42 @@ describe('telegram registration approval', () => {
     store.telegramAdmins.add(777);
     await seedCodes(store, admin.id, 'ADMIN001');
     await commands.handle(777, null, '/link ADMIN001');
-    const pending = await store.createUser('fresh@example.com', null);
-    await store.setUserStatus(pending.id, 'pending');
-    return { store, commands, pending };
+    const pending = store.seedNeonUser('fresh@example.com'); // emailVerified=false
+    const active = store.seedNeonUser('already@example.com', { emailVerified: true });
+    return { store, commands, pending, active };
   }
 
-  it('lists pending registrations for admins', async () => {
-    const { commands, pending } = await adminDeps();
+  it('lists pending Neon Auth registrations for admins', async () => {
+    const { commands } = await adminDeps();
     const reply = await commands.handle(777, null, '/pending');
     expect(reply).toContain('fresh@example.com');
     expect(reply.toLowerCase()).toContain('pending');
-    expect(reply).not.toContain('approved');
+    expect(reply).not.toContain('already@example.com'); // verified users are not pending
   });
 
-  it('approves a pending registration by id', async () => {
+  it('approves a pending Neon Auth user by id (sets emailVerified)', async () => {
     const { store, commands, pending } = await adminDeps();
     const reply = await commands.handle(777, null, `/approve ${pending.id}`);
     expect(reply.toLowerCase()).toContain('approved');
-    expect((await store.findUserById(pending.id))?.status).toBe('active');
+    expect(store.getNeonUser(pending.id)?.emailVerified).toBe(true);
   });
 
-  it('rejects (deletes) a pending registration via inline button', async () => {
+  it('rejects a pending Neon Auth user via inline button (sets banned)', async () => {
     const { store, commands, pending } = await adminDeps();
     const res = await commands.handleCallback(777, `reject:${pending.id}`);
     expect(res.text.toLowerCase()).toContain('removed');
-    expect((await store.findUserById(pending.id))?.status).toBe('deleted');
+    expect(store.getNeonUser(pending.id)?.banned).toBe(true);
   });
 
-  it('refuses to approve a user not awaiting approval', async () => {
-    const { store, commands } = await adminDeps();
-    const active = await store.createUser('already@example.com', null);
+  it('reports User not found for an unknown target', async () => {
+    const { commands } = await adminDeps();
+    const reply = await commands.handle(777, null, '/approve missing@example.com');
+    expect(reply.toLowerCase()).toContain('not found');
+  });
+
+  it('approving an already-verified user is harmless', async () => {
+    const { commands, active } = await adminDeps();
     const reply = await commands.handle(777, null, `/approve ${active.id}`);
-    expect(reply.toLowerCase()).toContain('not pending');
+    expect(reply.toLowerCase()).toContain('approved');
   });
 });

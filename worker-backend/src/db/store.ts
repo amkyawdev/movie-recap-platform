@@ -181,6 +181,13 @@ export type Store = {
   /** Numeric Telegram ids of all allowlisted admins (chat id = user id in DM). */
   listTelegramAdminIds(): Promise<number[]>;
   insertUpdateReceipt(updateId: number): Promise<boolean>;
+
+  // Neon Auth users (approval console). Registration happens in Neon Auth
+  // (email-OTP, its own delivery — no custom email domain needed); the bot
+  // accepts (emailVerified=true) or rejects (banned=true).
+  listNeonPendingUsers(): Promise<Array<{ id: string; email: string; name: string | null; createdAt: string }>>;
+  approveNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }>;
+  rejectNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }>;
   isUpdateProcessed(updateId: number): Promise<boolean>;
 
   // feature flags

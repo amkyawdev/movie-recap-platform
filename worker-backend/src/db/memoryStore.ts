@@ -16,6 +16,12 @@ export class MemoryStore implements Store {
   pairingCodes: PairingCode[] = [];
   telegramLinks: TelegramLink[] = [];
   telegramAdmins = new Set<number>();
+
+  // Neon Auth users (approval console) — mirrors "neon_auth"."user".
+  neonUsers = new Map<
+    string,
+    { id: string; email: string; name: string | null; emailVerified: boolean; banned: boolean; createdAt: string }
+  >();
   featureFlags = new Map<string, FeatureFlag>();
   resourcePacks: ResourcePack[] = [];
   resources: ResourceItem[] = [];
@@ -199,6 +205,54 @@ export class MemoryStore implements Store {
 
   async listTelegramAdminIds(): Promise<number[]> {
     return Array.from(this.telegramAdmins);
+  }
+
+  async listNeonPendingUsers(): Promise<Array<{ id: string; email: string; name: string | null; createdAt: string }>> {
+    return Array.from(this.neonUsers.values())
+      .filter((u) => !u.emailVerified && !u.banned)
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+      .map((u) => ({ id: u.id, email: u.email, name: u.name, createdAt: u.createdAt }));
+  }
+
+  async approveNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+    const u = this.findNeonUser(ref);
+    if (!u) return { ok: false, error: 'User not found' };
+    u.emailVerified = true;
+    u.banned = false;
+    return { ok: true, email: u.email };
+  }
+
+  async rejectNeonUser(ref: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+    const u = this.findNeonUser(ref);
+    if (!u) return { ok: false, error: 'User not found' };
+    u.banned = true;
+    return { ok: true, email: u.email };
+  }
+
+  /** Test helper: create a Neon Auth user. Default: pending (unverified). */
+  seedNeonUser(email: string, opts: { emailVerified?: boolean } = {}): { id: string; email: string; name: string | null; emailVerified: boolean; banned: boolean; createdAt: string } {
+    const now = new Date().toISOString();
+    const u = {
+      id: crypto.randomUUID(),
+      email,
+      name: null,
+      emailVerified: opts.emailVerified ?? false,
+      banned: false,
+      createdAt: now,
+    };
+    this.neonUsers.set(u.id, u);
+    return u;
+  }
+
+  getNeonUser(id: string) {
+    return this.neonUsers.get(id);
+  }
+
+  private findNeonUser(ref: string) {
+    const id = /^[0-9a-f-]{36}$/i.test(ref.trim()) ? ref.trim() : null;
+    const byId = id ? this.neonUsers.get(id) : undefined;
+    if (byId) return byId;
+    return Array.from(this.neonUsers.values()).find((u) => u.email.toLowerCase() === ref.trim().toLowerCase());
   }
   async insertUpdateReceipt(updateId: number): Promise<boolean> {
     if (this.updateReceipts.has(updateId)) return false;
