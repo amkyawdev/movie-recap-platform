@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,6 +11,20 @@ val backendBaseUrl = (project.findProperty("BACKEND_BASE_URL") as String?) ?: "h
 val bgImageUrl = (project.findProperty("BG_IMAGE_URL") as String?) ?: ""
 val appVersionName = "1.0.15"
 val appVersionCode = 25
+
+// Release signing material lives in local.properties (gitignored) or env vars so
+// no key or password is ever committed. Without it the release build stays
+// unsigned, exactly as before.
+val signingProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(key: String): String? =
+    signingProps.getProperty(key) ?: System.getenv(key)
+val releaseStoreFile = signingValue("RELEASE_STORE_FILE")
+val releaseStorePassword = signingValue("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("RELEASE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("RELEASE_KEY_PASSWORD")
 
 android {
     namespace = "com.movierecap.platform"
@@ -29,11 +45,27 @@ android {
         buildConfigField("String", "BG_IMAGE_URL", "\"$bgImageUrl\"")
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null && releaseStorePassword != null &&
+            releaseKeyAlias != null && releaseKeyPassword != null
+        ) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
