@@ -56,6 +56,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.movierecap.platform.core.security.KeystorePrefs
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.editor.project.ProjectClip
+import com.movierecap.platform.editor.srt.SrtCue
+import com.movierecap.platform.editor.srt.SrtParser
+import com.movierecap.platform.translate.NoTranslator
+import com.movierecap.platform.translate.SrtTranslator
 import com.movierecap.platform.tts.ScriptImporter
 import com.movierecap.platform.tts.TtsSettings
 import com.movierecap.platform.tts.TtsVoice
@@ -79,8 +83,12 @@ data class TtsUiState(
     val providerId: String = "",
     val providerName: String? = null,
     val providerIsOffline: Boolean = false,
-    val hfConfigured: Boolean = false,
-    val hfSelected: Boolean = false,
+    val translatorName: String = "",
+    val translatorAvailable: Boolean = false,
+    val targetLanguage: String = "my",
+    val translating: Boolean = false,
+    val hasSrtSource: Boolean = false,
+    val hasTranslatedSrt: Boolean = false,
     val myanmarVoices: List<TtsVoice> = emptyList(),
     val otherVoices: List<TtsVoice> = emptyList(),
     val showOtherVoices: Boolean = false,
@@ -113,6 +121,10 @@ data class TtsActions(
     val onSaveAudio: () -> Unit = {},
     val onAddToProject: () -> Unit = {},
     val onOpenTtsSettings: () -> Unit = {},
+    val onTargetChange: (String) -> Unit = {},
+    val onTranslateText: () -> Unit = {},
+    val onTranslateSrt: () -> Unit = {},
+    val onExportSrt: () -> Unit = {},
 )
 
 /**
@@ -145,10 +157,17 @@ fun TtsScreen(
     var projects by remember { mutableStateOf(container.projectRepository.list()) }
     var message by remember { mutableStateOf<String?>(null) }
 
+    // SRT/TXT translation (replaces the dead HuggingFace TTS slot).
+    val translator = remember { container.translator() }
+    var targetLanguage by rememberSaveable { mutableStateOf("my") }
+    var translating by remember { mutableStateOf(false) }
+    var importedCues by remember { mutableStateOf<List<SrtCue>?>(null) }
+    var translatedSrt by remember { mutableStateOf<String?>(null) }
+
     val provider = remember(providerId) {
         listOf(
             container.deviceTtsProvider,
-            container.huggingFaceTtsProvider,
+            container.geminiTtsProvider,
             container.elevenLabsTtsProvider,
         ).firstOrNull { it.providerId == providerId }
     }
@@ -199,6 +218,9 @@ fun TtsScreen(
                 } else {
                     val imported = ScriptImporter.fromFileContent(raw)
                     text = imported.text
+                    importedCues = runCatching { SrtParser.parse(raw).cues }
+                        .getOrNull()?.takeIf { it.isNotEmpty() }
+                    translatedSrt = null
                     message = imported.message
                     error = if (imported.text.isEmpty()) "The file was empty." else null
                 }
@@ -255,20 +277,28 @@ fun TtsScreen(
                 badge = "offline",
             ),
             TtsProviderOption(
-                id = container.huggingFaceTtsProvider.providerId,
-                name = container.huggingFaceTtsProvider.displayName,
-                enabled = container.keystorePrefs.has(KeystorePrefs.HF_TOKEN),
-                badge = "unavailable",
+                id = container.geminiTtsProvider.providerId,
+                name = container.geminiTtsProvider.displayName,
+                enabled = container.keystorePrefs.has(KeystorePrefs.GEMINI_API_KEY),
+                badge = "Burmese",
             ),
             TtsProviderOption(
                 id = container.elevenLabsTtsProvider.providerId,
                 name = container.elevenLabsTtsProvider.displayName,
                 enabled = container.keystorePrefs.has(KeystorePrefs.ELEVENLABS_API_KEY),
-                badge = "cloud",
+                badge = "Burmese",
             ),
         )
     }
-    val hfConfigured = remember { container.keystorePrefs.has(KeystorePrefs.HF_TOKEN) }
+    val srtSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val payload = translatedSrt
+        if (uri != null && payload != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray()) }
+                message = "Translated SRT saved"
+            }.onFailure { error = it.message }
+        }
+    }
 
     val openTtsSettings: () -> Unit = {
         val intents = listOf(
@@ -292,8 +322,12 @@ fun TtsScreen(
             providerId = providerId,
             providerName = provider?.displayName,
             providerIsOffline = providerId == container.deviceTtsProvider.providerId,
-            hfConfigured = hfConfigured,
-            hfSelected = providerId == container.huggingFaceTtsProvider.providerId,
+            translatorName = translator.displayName,
+            translatorAvailable = translator !is NoTranslator,
+            targetLanguage = targetLanguage,
+            translating = translating,
+            hasSrtSource = importedCues != null,
+            hasTranslatedSrt = translatedSrt != null,
             myanmarVoices = voices,
             otherVoices = otherVoices,
             showOtherVoices = showOtherVoices,
@@ -348,6 +382,46 @@ fun TtsScreen(
                 }
             },
             onOpenTtsSettings = openTtsSettings,
+            onTargetChange = { targetLanguage = it },
+            onTranslateText = {
+                if (text.isBlank()) {
+                    error = "Type or import some text first."
+                } else if (translator is NoTranslator) {
+                    error = "Add a Gemini or OpenAI API key in Settings to translate."
+                } else {
+                    translating = true
+                    error = null
+                    scope.launch {
+                        runCatching { SrtTranslator.translateText(text, translator, targetLanguage) }
+                            .onSuccess { text = it; message = "Translated to ${targetLanguage.uppercase()}" }
+                            .onFailure { error = it.message }
+                        translating = false
+                    }
+                }
+            },
+            onTranslateSrt = {
+                val cues = importedCues
+                if (cues == null) {
+                    error = "Import an SRT file first."
+                } else if (translator is NoTranslator) {
+                    error = "Add a Gemini or OpenAI API key in Settings to translate."
+                } else {
+                    translating = true
+                    error = null
+                    scope.launch {
+                        runCatching { SrtTranslator.translateCues(cues, translator, targetLanguage) }
+                            .onSuccess { out ->
+                                importedCues = out
+                                text = out.joinToString("\n") { it.text }
+                                translatedSrt = SrtParser.toSrt(out)
+                                message = "Translated ${out.size} cues"
+                            }
+                            .onFailure { error = it.message }
+                        translating = false
+                    }
+                }
+            },
+            onExportSrt = { srtSaveLauncher.launch("translated_${System.currentTimeMillis()}.srt") },
         ),
     )
 }
@@ -385,16 +459,47 @@ fun TtsContent(state: TtsUiState, actions: TtsActions) {
             }
         }
 
-        if (state.hfSelected) {
-            item {
-                Card {
-                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Text("HuggingFace free TTS is currently unavailable", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "HuggingFace's serverless Inference API now rejects every text-to-speech model (checked 2026-11-30: \"Model not supported by provider hf-inference\"), including facebook/mms-tts-mya. Requests will fail until they re-enable TTS. Use On-device (offline) or ElevenLabs.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        item {
+            Card {
+                Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text("Translate SRT / TXT", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (state.translatorAvailable) "Translator: ${state.translatorName}"
+                        else "No translator key yet — add a Gemini or OpenAI key in Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.translatorAvailable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        "HuggingFace free inference now requires pre-paid credits (HTTP 402), so translation runs on your Gemini or OpenAI key.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        listOf("my" to "မြန်မာ", "en" to "English").forEach { (code, label) ->
+                            FilterChip(
+                                selected = state.targetLanguage == code,
+                                onClick = { actions.onTargetChange(code) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        ToolButton(
+                            label = if (state.translating) "Translating…" else "Translate text",
+                            onClick = actions.onTranslateText,
+                            enabled = state.translatorAvailable && !state.translating,
+                            primary = true,
                         )
+                        if (state.hasSrtSource) {
+                            ToolButton(
+                                label = "Translate SRT (keep timings)",
+                                onClick = actions.onTranslateSrt,
+                                enabled = state.translatorAvailable && !state.translating,
+                            )
+                        }
+                        if (state.hasTranslatedSrt) {
+                            ToolButton("Export translated SRT", onClick = actions.onExportSrt)
+                        }
                     }
                 }
             }
@@ -588,6 +693,8 @@ private fun TtsOfflineLightPreview() {
                 providerId = "device",
                 providerName = "On-device (offline)",
                 providerIsOffline = true,
+                translatorName = "Gemini (gemini-3.8-flash)",
+                translatorAvailable = true,
                 myanmarVoices = listOf(
                     TtsVoice("my-mm-x", "Myanmar · high", mapOf("locale" to "my-MM")),
                 ),
@@ -616,7 +723,7 @@ private fun TtsNoVoiceDarkPreview() {
                 providerId = "device",
                 providerName = "On-device (offline)",
                 providerIsOffline = true,
-                hfConfigured = true,
+                translatorAvailable = false,
                 myanmarVoices = emptyList(),
                 otherVoices = listOf(TtsVoice("en-gb-x", "English (United Kingdom) · normal", mapOf("locale" to "en-GB"))),
                 text = "",

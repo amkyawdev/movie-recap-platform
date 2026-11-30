@@ -19,7 +19,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  */
 class ElevenLabsTtsProvider(
     private val apiKeyProvider: () -> String?,
-) : TtsProvider {
+) : TtsProvider, VoiceCatalogProvider {
 
     override val providerId: String = "elevenlabs"
     override val displayName: String = "ElevenLabs (cloud)"
@@ -34,11 +34,18 @@ class ElevenLabsTtsProvider(
     @Volatile
     private var cachedVoices: List<TtsVoice>? = null
 
-    override suspend fun myanmarVoices(): List<TtsVoice> = withContext(Dispatchers.IO) {
+    /**
+     * Every ElevenLabs voice can speak Burmese on the multilingual v4 model, so
+     * the whole catalog is offered rather than filtering by a Burmese label
+     * that these voices do not carry.
+     */
+    override suspend fun myanmarVoices(): List<TtsVoice> = voices()
+
+    override suspend fun voices(): List<TtsVoice> = withContext(Dispatchers.IO) {
         if (cachedVoices == null) {
             cachedVoices = fetchVoices()
         }
-        MyanmarVoices.filterMyanmar(cachedVoices.orEmpty())
+        cachedVoices.orEmpty()
     }
 
     private fun fetchVoices(): List<TtsVoice> {
@@ -61,7 +68,7 @@ class ElevenLabsTtsProvider(
             val payload = buildString {
                 append("{\"text\":")
                 append(Json.quote(text))
-                append(",\"model_id\":\"eleven_multilingual_v2\",\"voice_settings\":{\"stability\":0.5,\"similarity_boost\":0.75}}")
+                append(",\"model_id\":\"eleven_v4\",\"voice_settings\":{\"stability\":0.5,\"similarity_boost\":0.75}}")
             }
             val request = Request.Builder()
                 .url(BASE_URL + "/v1/text-to-speech/" + settings.voiceId)

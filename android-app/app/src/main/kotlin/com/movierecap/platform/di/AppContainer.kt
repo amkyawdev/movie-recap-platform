@@ -24,7 +24,12 @@ import com.movierecap.platform.editor.project.ProjectRepository
 import com.movierecap.platform.flags.FeatureFlags
 import com.movierecap.platform.render.RenderController
 import com.movierecap.platform.render.RenderHistoryStore
+import com.movierecap.platform.translate.GeminiTranslator
+import com.movierecap.platform.translate.OpenAiTranslator
+import com.movierecap.platform.translate.TextTranslator
+import com.movierecap.platform.translate.TranslatorFactory
 import com.movierecap.platform.tts.DeviceTtsProvider
+import com.movierecap.platform.tts.GeminiTtsProvider
 import com.movierecap.platform.tts.ElevenLabsTtsProvider
 import com.movierecap.platform.tts.HuggingFaceTtsProvider
 import java.util.concurrent.TimeUnit
@@ -110,4 +115,17 @@ class AppContainer(context: Context) {
     val elevenLabsTtsProvider = ElevenLabsTtsProvider {
         keystorePrefs.get(KeystorePrefs.ELEVENLABS_API_KEY)
     }
+    val geminiTtsProvider = GeminiTtsProvider {
+        keystorePrefs.get(KeystorePrefs.GEMINI_API_KEY)
+    }
+
+    // Translation for SRT/TXT scripts: Gemini first, then OpenAI. Both keys are
+    // optional and Keystore-backed; without one the UI explains what is missing.
+    private val geminiTranslator = GeminiTranslator(apiKeyProvider = { keystorePrefs.get(KeystorePrefs.GEMINI_API_KEY) })
+    private val openAiTranslator = OpenAiTranslator(apiKeyProvider = { keystorePrefs.get(KeystorePrefs.OPENAI_API_KEY) })
+
+    fun translator(): TextTranslator = TranslatorFactory.resolve(
+        geminiKey = keystorePrefs.get(KeystorePrefs.GEMINI_API_KEY),
+        openAiKey = keystorePrefs.get(KeystorePrefs.OPENAI_API_KEY),
+    )
 }

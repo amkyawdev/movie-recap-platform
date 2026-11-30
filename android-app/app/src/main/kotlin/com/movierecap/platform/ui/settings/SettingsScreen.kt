@@ -81,7 +81,7 @@ fun SettingsScreen(
     val secretFields = listOf(
         SecretFieldState(
             title = "Hugging Face token",
-            help = "Used for free TTS (facebook/mms-tts-mya). Stored Keystore-encrypted; prefer a server-side vault when available.",
+            help = "Not used for TTS: HuggingFace free inference now requires pre-paid credits (HTTP 402). Kept for future use.",
             value = hfToken,
             isSet = container.keystorePrefs.has(KeystorePrefs.HF_TOKEN),
             onValueChange = { hfToken = it },
@@ -101,7 +101,7 @@ fun SettingsScreen(
         ),
         SecretFieldState(
             title = "ElevenLabs API key",
-            help = "Optional cloud TTS provider.",
+            help = "Cloud TTS with Burmese support (Eleven v4). Optional.",
             value = elevenKey,
             isSet = container.keystorePrefs.has(KeystorePrefs.ELEVENLABS_API_KEY),
             onValueChange = { elevenKey = it },
@@ -121,7 +121,7 @@ fun SettingsScreen(
         ),
         SecretFieldState(
             title = "OpenAI API key",
-            help = "Reserved for a future server-side provider; not used by the current build.",
+            help = "Used for SRT/TXT translation (TTS voices are English-optimised, so not used for Burmese audio).",
             value = openaiKey,
             isSet = container.keystorePrefs.has(KeystorePrefs.OPENAI_API_KEY),
             onValueChange = { openaiKey = it },
@@ -141,7 +141,7 @@ fun SettingsScreen(
         ),
         SecretFieldState(
             title = "Gemini API key",
-            help = "Reserved for a future server-side provider; not used by the current build.",
+            help = "Used for Gemini TTS (Burmese) and SRT/TXT translation.",
             value = geminiKey,
             isSet = container.keystorePrefs.has(KeystorePrefs.GEMINI_API_KEY),
             onValueChange = { geminiKey = it },
