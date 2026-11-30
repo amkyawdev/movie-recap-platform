@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,6 +145,7 @@ private fun ProjectListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditorWorkScreen(
     container: AppContainer,
@@ -206,7 +209,7 @@ private fun EditorWorkScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(onClick = { mediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) }) { Text("+ Import") }
             OutlinedButton(onClick = { srtLauncher.launch(arrayOf("text/*", "application/x-subrip", "*/*")) }) { Text("SRT") }
             OutlinedButton(onClick = { srtExport.launch("${project.name.ifBlank { "subtitles" }}.srt") }) { Text("Export SRT") }

@@ -25,7 +25,9 @@ class MainActivity : ComponentActivity() {
             }
             MovieRecapTheme(themeMode = themeMode) {
                 ApplySystemBars(activity = this, darkTheme = dark)
-                AppNavHost(container)
+                com.movierecap.platform.ui.theme.AppBackground {
+                    AppNavHost(container)
+                }
             }
         }
     }

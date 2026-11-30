@@ -6,8 +6,9 @@ plugins {
 }
 
 val backendBaseUrl = (project.findProperty("BACKEND_BASE_URL") as String?) ?: "https://REPLACE-WORKER.example.com"
-val appVersionName = "1.0.12"
-val appVersionCode = 22
+val bgImageUrl = (project.findProperty("BG_IMAGE_URL") as String?) ?: ""
+val appVersionName = "1.0.13"
+val appVersionCode = 23
 
 android {
     namespace = "com.movierecap.platform"
@@ -25,6 +26,7 @@ android {
         buildConfigField("int", "TARGET_SDK_VERSION", "35")
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "API_VERSION", "\"/api/v1\"")
+        buildConfigField("String", "BG_IMAGE_URL", "\"$bgImageUrl\"")
     }
 
     buildTypes {
@@ -88,6 +90,9 @@ dependencies {
 
     // WebView live preview
     implementation("androidx.webkit:webkit:1.11.0")
+
+    // Remote background image (CDN) — optional, gradient fallback
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
