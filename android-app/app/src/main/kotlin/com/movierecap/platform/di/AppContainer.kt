@@ -62,8 +62,12 @@ class AppContainer(context: Context) {
         backendClient.refreshHook = { authRepository.refreshCurrentSession() }
         // Restore the in-memory access token from disk on cold start.
         applicationScope.launch {
-            val stored = tokenStore.tokens.first()
-            backendClient.accessToken = stored.accessToken
+            // A corrupt DataStore file must not take the whole app down: this
+            // runs on the main dispatcher, so an uncaught throw would crash.
+            runCatching {
+                val stored = tokenStore.tokens.first()
+                backendClient.accessToken = stored.accessToken
+            }
         }
     }
 
@@ -75,36 +79,44 @@ class AppContainer(context: Context) {
 
     private val resourceManifestClient = ResourceManifestClient(backendClient)
     private val registry = ResourceRegistry(appContext)
-    val resourceDownloadManager = ResourceDownloadManager(
-        appContext,
-        httpClient,
-        FileIntegrityVerifier(),
-        ResourceInstaller(registry),
-        registry,
-    )
-    val resourceManager = ResourceManager(
-        appContext,
-        resourceManifestClient,
-        resourceDownloadManager,
-        ResourceVersionManager(registry),
-        registry,
-        ResourceCleanupManager(appContext),
-        WorkManager.getInstance(appContext),
-    )
-    val bootstrapManager = BootstrapManager(appContext, resourceManager)
+    val resourceDownloadManager by lazy {
+        ResourceDownloadManager(
+            appContext,
+            httpClient,
+            FileIntegrityVerifier(),
+            ResourceInstaller(registry),
+            registry,
+        )
+    }
+    // WorkManager is only needed for resource downloads; constructing it lazily
+    // keeps startup working even if the platform initializer is unavailable.
+    val resourceManager by lazy {
+        ResourceManager(
+            appContext,
+            resourceManifestClient,
+            resourceDownloadManager,
+            ResourceVersionManager(registry),
+            registry,
+            ResourceCleanupManager(appContext),
+            WorkManager.getInstance(appContext),
+        )
+    }
+    val bootstrapManager by lazy { BootstrapManager(appContext, resourceManager) }
 
     // Features -----------------------------------------------------------------
     val featureFlags = FeatureFlags()
     val aiClient = AiClient(backendClient)
     val previewTimelineRepository = PreviewTimelineRepository()
-    val exportPipeline = VideoExportPipeline()
+    val exportPipeline by lazy { VideoExportPipeline() }
 
     // Local editing / render / settings --------------------------------------
     val keystorePrefs = KeystorePrefs(appContext)
     val appSettings = AppSettings(appContext)
     val projectRepository = ProjectRepository(appContext)
     val renderHistoryStore = RenderHistoryStore(appContext)
-    val renderController = RenderController(appContext, exportPipeline, renderHistoryStore, applicationScope)
+    val renderController by lazy {
+        RenderController(appContext, exportPipeline, renderHistoryStore, applicationScope)
+    }
 
     // TTS providers. Tokens/keys are injected at call time from KeystorePrefs,
     // never baked into the app or build config.

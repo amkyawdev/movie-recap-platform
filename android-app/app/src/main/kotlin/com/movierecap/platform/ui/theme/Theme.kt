@@ -1,6 +1,7 @@
 package com.movierecap.platform.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -19,11 +20,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
+import com.movierecap.platform.R
 import com.movierecap.platform.core.settings.ThemeMode
 
 // Movie Render Studio visual direction: deep-purple cinematic surfaces with
@@ -141,11 +144,32 @@ fun AppBackground(content: @Composable () -> Unit) {
         Brush.verticalGradient(listOf(BackgroundLight, SurfaceHighLight, BackgroundLight))
     }
     Box(modifier = Modifier.fillMaxSize().background(gradient)) {
+        // Bundled artwork ships with the app; a build-time BG_IMAGE_URL still
+        // overrides it when a licensed CDN image is configured.
         val url = com.movierecap.platform.BuildConfig.BG_IMAGE_URL
-        // Text scrim: guarantees contrast for body copy over the gradient/image
-        // in both schemes, and keeps the image from washing text out.
-        val scrimAlpha = if (url.isNotBlank()) 0.60f else 0.35f
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)))
+        if (url.isNotBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.app_background),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Content panel: every label sits on this tinted surface instead of
+        // directly on the artwork, so text keeps a known background colour in
+        // both schemes.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f)),
+        )
 
         if (url.isNotBlank()) {
             AsyncImage(

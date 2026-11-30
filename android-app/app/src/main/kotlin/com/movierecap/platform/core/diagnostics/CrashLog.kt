@@ -26,22 +26,32 @@ object CrashLog {
         val appContext = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching {
-                val target = file(appContext)
-                target.parentFile?.mkdirs()
-                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-                target.writeText(
-                    buildString {
-                        appendLine("time=$stamp")
-                        appendLine("thread=${thread.name}")
-                        appendLine("device=${Build.MANUFACTURER} ${Build.MODEL} (API ${Build.VERSION.SDK_INT})")
-                        appendLine("app=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                        appendLine()
-                        append(Log.getStackTraceString(error))
-                    },
-                )
-            }
+            write(appContext, "crash", thread.name, error)
             previous?.uncaughtException(thread, error)
+        }
+    }
+
+    /** Records a handled failure (e.g. startup) so it can still be shared. */
+    fun record(context: Context, error: Throwable, source: String = "startup") {
+        write(context.applicationContext, source, Thread.currentThread().name, error)
+    }
+
+    private fun write(context: Context, source: String, threadName: String, error: Throwable) {
+        runCatching {
+            val target = file(context)
+            target.parentFile?.mkdirs()
+            val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            target.writeText(
+                buildString {
+                    appendLine("time=$stamp")
+                    appendLine("source=$source")
+                    appendLine("thread=$threadName")
+                    appendLine("device=${Build.MANUFACTURER} ${Build.MODEL} (API ${Build.VERSION.SDK_INT})")
+                    appendLine("app=${BuildConfig.VERSION_NAME}")
+                    appendLine()
+                    append(Log.getStackTraceString(error))
+                },
+            )
         }
     }
 
