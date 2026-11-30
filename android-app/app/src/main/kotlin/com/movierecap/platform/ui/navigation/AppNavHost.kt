@@ -19,6 +19,7 @@ import com.movierecap.platform.ui.settings.SettingsScreen
 import com.movierecap.platform.ui.tts.TtsScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 enum class Screen { ONBOARDING, AUTH, HOME, RESOURCES, ACCOUNT, AUTORECAP, EDITOR, TTS, RENDER, SETTINGS }
 
@@ -31,6 +32,7 @@ enum class Screen { ONBOARDING, AUTH, HOME, RESOURCES, ACCOUNT, AUTORECAP, EDITO
 fun AppNavHost(container: AppContainer) {
     var screen by remember { mutableStateOf(Screen.ONBOARDING) }
     var renderProjectId by remember { mutableStateOf<String?>(null) }
+    var sessionCheckDone by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun go(s: Screen) {
@@ -41,6 +43,17 @@ fun AppNavHost(container: AppContainer) {
     LaunchedEffect(container.appSettings) {
         val done = runCatching { container.appSettings.onboardingDone.first() }.getOrDefault(false)
         if (done) screen = Screen.AUTH
+    }
+
+    // Session check must never hang the "checking" screen (e.g. offline or a
+    // placeholder backend): give it a hard timeout and fall back to showing the
+    // login form. A real session skips the form.
+    LaunchedEffect(Unit) {
+        val has = runCatching {
+            withTimeout(6_000) { container.authRepository.hasSession() }
+        }.getOrDefault(false)
+        sessionCheckDone = true
+        if (has) screen = Screen.HOME
     }
 
     when (screen) {
@@ -55,7 +68,7 @@ fun AppNavHost(container: AppContainer) {
             authRepository = container.authRepository,
             deviceId = container.deviceId,
             deviceName = container.deviceName,
-            initialChecking = true,
+            initialChecking = !sessionCheckDone,
             onAuthenticated = { screen = Screen.HOME },
         )
         Screen.HOME -> HomeScreen(onNavigate = ::go)

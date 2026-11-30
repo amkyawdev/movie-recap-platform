@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.movierecap.platform.bootstrap.BootstrapManager
 import com.movierecap.platform.di.AppContainer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 /**
  * Post-install onboarding. The app shell starts immediately; essential
@@ -48,12 +49,18 @@ fun OnboardingScreen(
         bootstrap = null
         error = null
         scope.launch {
-            container.bootstrapManager.ensurePostInstallResources().let { outcome ->
-                bootstrap = when (outcome) {
-                    is BootstrapManager.Outcome.Done -> "Essential resources are downloading in the background."
-                    is BootstrapManager.Outcome.Blocked -> "Optional for now: ${outcome.reason}"
-                }
+            val outcome = runCatching {
+                withTimeout(15_000) { container.bootstrapManager.ensurePostInstallResources() }
             }
+            bootstrap = outcome.fold(
+                onSuccess = { o ->
+                    when (o) {
+                        is BootstrapManager.Outcome.Done -> "Essential resources are downloading in the background."
+                        is BootstrapManager.Outcome.Blocked -> "Optional for now: ${o.reason}"
+                    }
+                },
+                onFailure = { "Optional for now: resource check timed out." },
+            )
         }
     }
     LaunchedEffect(Unit) { kick() }

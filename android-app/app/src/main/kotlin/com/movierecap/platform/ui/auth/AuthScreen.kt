@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,12 @@ fun AuthScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // The session check may complete after first composition; move off the
+    // "checking" spinner the moment it does so it can never hang.
+    LaunchedEffect(initialChecking) {
+        if (!initialChecking && phase == "checking") phase = "email"
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
