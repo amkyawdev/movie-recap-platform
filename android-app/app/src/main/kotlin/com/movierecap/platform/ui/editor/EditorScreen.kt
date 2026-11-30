@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +87,9 @@ fun EditorScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onRender: (String) -> Unit,
+    initialProjectId: String? = null,
+    newProjectRequest: Boolean = false,
+    onRequestHandled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -96,6 +100,34 @@ fun EditorScreen(
     // Only the id is saved; the project itself is re-read from the repository so
     // rotation/process death cannot restore a stale copy.
     val activeProject = activeProjectId?.let { id -> projects.firstOrNull { it.id == id } }
+
+    fun createProject() {
+        val project = MediaProject(
+            id = UUID.randomUUID().toString(),
+            name = "Untitled ${projects.size + 1}",
+            createdAtMs = System.currentTimeMillis(),
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        container.projectRepository.save(project)
+        projects = container.projectRepository.list()
+        activeProjectId = project.id
+        editing = true
+    }
+
+    // Dashboard handoff: open a specific project, or start a fresh one.
+    LaunchedEffect(initialProjectId, newProjectRequest) {
+        when {
+            newProjectRequest -> {
+                createProject()
+                onRequestHandled()
+            }
+            initialProjectId != null -> {
+                activeProjectId = initialProjectId
+                editing = true
+                onRequestHandled()
+            }
+        }
+    }
 
     val importProjectLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -124,18 +156,7 @@ fun EditorScreen(
         else -> ProjectListScreen(
             projects = projects,
             message = message,
-            onCreate = {
-                val project = MediaProject(
-                    id = UUID.randomUUID().toString(),
-                    name = "Untitled ${projects.size + 1}",
-                    createdAtMs = System.currentTimeMillis(),
-                    updatedAtMs = System.currentTimeMillis(),
-                )
-                container.projectRepository.save(project)
-                projects = container.projectRepository.list()
-                activeProjectId = project.id
-                editing = true
-            },
+            onCreate = { createProject() },
             onOpen = { activeProjectId = it.id; editing = true },
             onDelete = { container.projectRepository.delete(it.id); projects = container.projectRepository.list() },
             onImportJson = { importProjectLauncher.launch(arrayOf("*/*")) },

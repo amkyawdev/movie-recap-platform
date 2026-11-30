@@ -3,6 +3,7 @@
     <string name="app_name">Movie Recap</string>
 
     <!-- Bottom navigation -->
+    <string name="nav_dashboard">ဒက်ရှ်ဘုတ်</string>
     <string name="nav_edit">တည်းဖြတ်</string>
     <string name="nav_tts">အသံ</string>
     <string name="nav_render">ထုတ်ယူ</string>

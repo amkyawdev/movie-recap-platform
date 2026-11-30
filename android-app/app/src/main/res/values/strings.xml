@@ -3,6 +3,7 @@
     <string name="app_name">Movie Recap</string>
 
     <!-- Bottom navigation -->
+    <string name="nav_dashboard">Dashboard</string>
     <string name="nav_edit">Edit</string>
     <string name="nav_tts">TTS</string>
     <string name="nav_render">Render</string>
