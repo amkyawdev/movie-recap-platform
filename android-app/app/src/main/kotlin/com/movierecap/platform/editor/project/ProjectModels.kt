@@ -121,6 +121,28 @@ class EditSession(initial: MediaProject) {
         return true
     }
 
+    /** Cut: splits a clip into two halves at its trim-range midpoint. */
+    fun splitClipAtHalf(id: String): Boolean {
+        val idx = current.clips.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        val c = current.clips[idx]
+        val inMs = c.trimInMs
+        val outMs = if (c.trimOutMs > c.trimInMs) c.trimOutMs else c.trimInMs + 5_000L
+        if (outMs - inMs < 200L) return false
+        val mid = inMs + (outMs - inMs) / 2
+        val first = c.copy(trimOutMs = mid)
+        val second = c.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            trimInMs = mid,
+            startMs = c.startMs + (mid - inMs),
+        )
+        val list = current.clips.toMutableList()
+        list[idx] = first
+        list.add(idx + 1, second)
+        commit(current.copy(clips = list))
+        return true
+    }
+
     fun setSubtitles(cues: List<SrtCue>) = commit(current.copy(subtitles = cues))
 
     fun updateSubtitle(index: Int, text: String) = commit(

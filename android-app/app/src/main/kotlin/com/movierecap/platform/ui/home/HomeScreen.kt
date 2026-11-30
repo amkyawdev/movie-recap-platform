@@ -29,12 +29,10 @@ fun HomeScreen(
         Text("Edit · Narrate (Myanmar) · Render on-device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            item { NavRow("🎬  Movie Editor", "Import, timeline, subtitles, trim") { onNavigate(Screen.EDITOR) } }
+            item { NavRow("🎬  Movie Editor", "Import, cut/split, timeline, subtitles") { onNavigate(Screen.EDITOR) } }
             item { NavRow("🗣️  TTS Generator", "Myanmar voice → audio → timeline") { onNavigate(Screen.TTS) } }
-            item { NavRow("🎞️  Render & History", "Native Media3 MP4 export") { onNavigate(Screen.RENDER) } }
-            item { NavRow("⚙️  Settings", "Theme, language, providers") { onNavigate(Screen.SETTINGS) } }
-            item { NavRow("🤖  Auto recap (AI)", "Transcribe → script → narrate") { onNavigate(Screen.AUTORECAP) } }
-            item { NavRow("👤  Account & Telegram", "Sessions, link, sign out") { onNavigate(Screen.ACCOUNT) } }
+            item { NavRow("🎞️  Render & History", "Native Media3 MP4 → Gallery") { onNavigate(Screen.RENDER) } }
+            item { NavRow("⚙️  Settings", "Theme, language, account, providers") { onNavigate(Screen.SETTINGS) } }
         }
     }
 }

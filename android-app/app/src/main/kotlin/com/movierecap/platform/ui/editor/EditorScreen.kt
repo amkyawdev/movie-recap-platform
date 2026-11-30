@@ -3,23 +3,27 @@ package com.movierecap.platform.ui.editor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.editor.project.EditSession
 import com.movierecap.platform.editor.project.MediaProject
@@ -145,7 +151,6 @@ private fun ProjectListScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditorWorkScreen(
     container: AppContainer,
@@ -155,22 +160,29 @@ private fun EditorWorkScreen(
 ) {
     val context = LocalContext.current
     val session = remember(initial.id) { EditSession(initial) }
-    // CRITICAL: observable project snapshot so the UI recomposes after every edit.
     var project by remember(initial.id) { mutableStateOf(session.project) }
+    var selectedId by remember(initial.id) { mutableStateOf<String?>(null) }
+    var showClip by remember { mutableStateOf(false) }
+    var showSubs by remember { mutableStateOf(false) }
     fun sync() { project = session.project }
     fun edit(block: () -> Unit) { block(); sync() }
+    val selected = project.clips.firstOrNull { it.id == selectedId }
 
-    val mediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    fun addClips(uris: List<android.net.Uri>, voice: Boolean = false) {
+        if (uris.isEmpty()) return
         edit {
             uris.forEach { uri ->
                 MediaImporter.persistReadPermission(context, uri)
                 val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-                session.addClip(MediaImporter.toClip(uri, uri.lastPathSegment ?: mime ?: "Clip", mime))
+                val clip = MediaImporter.toClip(uri, uri.lastPathSegment ?: mime ?: "Clip", mime)
+                session.addClip(if (voice) clip.copy(kind = "voice") else clip)
             }
         }
         container.projectRepository.save(session.project)
     }
+
+    val mediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addClips(it) }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) addClips(listOf(uri), voice = true) }
     val srtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return@runCatching
@@ -184,151 +196,192 @@ private fun EditorWorkScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = { onExit(session.project) }) { Text("← Save") }
-            Button(onClick = { onRender(session.project) }, enabled = project.hasVisibleVideo) { Text("Render →") }
+            OutlinedButton(onClick = { onExit(session.project) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("←") }
+            Text(project.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1)
+            SmallBtn("Render", primary = true, enabled = project.hasVisibleVideo) { onRender(session.project) }
         }
 
+        // BIG preview player
         VideoSequencePreview(
             uris = project.clips.filter { it.enabled && it.kind == "video" }.sortedBy { it.startMs }.mapNotNull { it.uri },
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(10.dp)),
         )
 
-        // Proportional visual timeline.
-        if (project.clips.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(6.dp))) {
-                project.clips.forEach { c ->
-                    val color = when (c.kind) {
-                        "video" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                        "image" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                    }
-                    Box(Modifier.weight(c.trimmedEndMs.coerceAtLeast(1L).toFloat()).fillMaxHeight().padding(horizontal = 1.dp).background(color))
+        // Clear timeline strip (tap a clip to open its tools)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            items(project.clips, key = { it.id }) { c ->
+                val sel = c.id == selectedId
+                val w = (((c.trimmedEndMs.coerceAtLeast(1000L)) / 1000f) * 26f).coerceIn(52f, 170f).dp
+                Card(
+                    Modifier.width(w).height(48.dp).clickable { selectedId = c.id; showClip = true }
+                        .then(if (sel) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier),
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            when (c.kind) {
+                                "video" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                "image" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
+                            },
+                        ).padding(4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(c.name, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                 }
             }
         }
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(onClick = { mediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) }) { Text("+ Import") }
-            OutlinedButton(onClick = { srtLauncher.launch(arrayOf("text/*", "application/x-subrip", "*/*")) }) { Text("SRT") }
-            OutlinedButton(onClick = { srtExport.launch("${project.name.ifBlank { "subtitles" }}.srt") }) { Text("Export SRT") }
-            OutlinedButton(onClick = { edit { session.undo() } }, enabled = session.canUndo) { Text("Undo") }
-            OutlinedButton(onClick = { edit { session.redo() } }, enabled = session.canRedo) { Text("Redo") }
+        // Compact tool bar (details in dialogs)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            SmallBtn("+ Import") { mediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) }
+            SmallBtn("✂ Cut", enabled = selected != null) { selected?.let { s -> edit { session.splitClipAtHalf(s.id) } } }
+            SmallBtn("Text") { showSubs = true }
+            SmallBtn("Voice") { voiceLauncher.launch(arrayOf("audio/*")) }
+            SmallBtn("Undo", enabled = session.canUndo) { edit { session.undo() } }
+            SmallBtn("Redo", enabled = session.canRedo) { edit { session.redo() } }
         }
+    }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-            item { Text("Clips (${project.clips.size})", style = MaterialTheme.typography.titleSmall) }
-            if (project.clips.isEmpty()) item { Text("Tap + Import to add a video, audio or image.", style = MaterialTheme.typography.bodySmall) }
-            itemsIndexed(project.clips) { idx, clip ->
-                ClipCard(
-                    clip = clip,
-                    canMoveLeft = idx > 0,
-                    canMoveRight = idx < project.clips.size - 1,
-                    onChange = { updated -> edit { session.updateClip(clip.id) { updated } } },
-                    onMove = { by -> edit { session.reorderClip(clip.id, by) } },
-                    onDelete = { edit { session.removeClip(clip.id) } },
-                )
-            }
-            item { Text("Subtitles (${project.subtitles.size})", style = MaterialTheme.typography.titleSmall) }
-            if (project.subtitles.isEmpty()) item { Text("Import an SRT or edit cues below.", style = MaterialTheme.typography.bodySmall) }
-            itemsIndexed(project.subtitles) { idx, cue ->
-                SubtitleCard(
-                    cue = cue,
-                    onText = { t -> edit { session.updateSubtitle(idx, t) } },
-                    onShift = { d ->
-                        val ns = (cue.startMs + d).coerceAtLeast(0)
-                        edit { session.setSubtitles(project.subtitles.mapIndexed { i, c -> if (i == idx) c.copy(startMs = ns, endMs = (c.endMs + d).coerceAtLeast(ns)) else c }) }
-                    },
-                    onDelete = { edit { session.setSubtitles(project.subtitles.filterIndexed { i, _ -> i != idx }) } },
-                )
-            }
-            item { SubtitleStyleCard(style = project.subtitleStyle, onStyle = { s -> edit { session.setSubtitleStyle(s) } }) }
-            item { Spacer(Modifier.height(16.dp)) }
-        }
+    if (showClip && selected != null) {
+        ClipToolsDialog(
+            clip = selected,
+            onChange = { updated -> edit { session.updateClip(selected.id) { updated } } },
+            onSplit = { edit { session.splitClipAtHalf(selected.id) } },
+            onDelete = { edit { session.removeClip(selected.id) }; showClip = false },
+            onClose = { showClip = false },
+        )
+    }
+
+    if (showSubs) {
+        SubtitleEditorDialog(
+            project = project,
+            onEditText = { i, t -> edit { session.updateSubtitle(i, t) } },
+            onShift = { i, d ->
+                val c = project.subtitles[i]; val ns = (c.startMs + d).coerceAtLeast(0)
+                edit { session.setSubtitles(project.subtitles.mapIndexed { j, cc -> if (j == i) cc.copy(startMs = ns, endMs = (cc.endMs + d).coerceAtLeast(ns)) else cc }) }
+            },
+            onDelete = { i -> edit { session.setSubtitles(project.subtitles.filterIndexed { j, _ -> j != i }) } },
+            onAdd = {
+                val start = project.subtitles.lastOrNull()?.endMs ?: 0L
+                edit { session.setSubtitles(project.subtitles + SrtCue(project.subtitles.size + 1, start, start + 2000, "New subtitle")) }
+            },
+            onImport = { srtLauncher.launch(arrayOf("text/*", "application/x-subrip", "*/*")) },
+            onExport = { srtExport.launch("${project.name.ifBlank { "subtitles" }}.srt") },
+            style = project.subtitleStyle,
+            onStyle = { s -> edit { session.setSubtitleStyle(s) } },
+            onClose = { showSubs = false },
+        )
     }
 }
 
 @Composable
-private fun ClipCard(
+private fun SmallBtn(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    if (primary) {
+        Button(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp), modifier = Modifier.height(34.dp)) { Text(label, fontSize = 12.sp) }
+    } else {
+        OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp), modifier = Modifier.height(34.dp)) { Text(label, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun ClipToolsDialog(
     clip: ProjectClip,
-    canMoveLeft: Boolean,
-    canMoveRight: Boolean,
     onChange: (ProjectClip) -> Unit,
-    onMove: (Int) -> Unit,
+    onSplit: () -> Unit,
     onDelete: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(clip.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                Text(clip.kind, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(clip.name, maxLines = 1) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NumField("Start", clip.startMs.toString(), Modifier.weight(1f)) { v -> v.toLongOrNull()?.let { onChange(clip.copy(startMs = it.coerceAtLeast(0))) } }
+                    NumField("TrimIn", clip.trimInMs.toString(), Modifier.weight(1f)) { v -> v.toLongOrNull()?.let { onChange(clip.copy(trimInMs = it.coerceAtLeast(0))) } }
+                    NumField("TrimOut", clip.trimOutMs.toString(), Modifier.weight(1f)) { v -> v.toLongOrNull()?.let { onChange(clip.copy(trimOutMs = it.coerceAtLeast(0))) } }
+                }
+                if (clip.kind == "audio" || clip.kind == "voice" || clip.kind == "sfx") {
+                    Text("Volume ${(clip.volume * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Slider(value = clip.volume, onValueChange = { onChange(clip.copy(volume = it)) }, valueRange = 0f..1f)
+                }
+                if (clip.kind == "video" || clip.kind == "image") {
+                    Text("Opacity ${(clip.opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Slider(value = clip.opacity, onValueChange = { onChange(clip.copy(opacity = it)) }, valueRange = 0.1f..1f)
+                    Text("Scale ${(clip.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Slider(value = clip.scale, onValueChange = { onChange(clip.copy(scale = it)) }, valueRange = 0.1f..3f)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallBtn("✂ Split") { onSplit() }
+                    SmallBtn("Del") { onDelete() }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                NumberField("Start ms", clip.startMs.toString(), Modifier.weight(1f)) { v -> v.toLongOrNull()?.let { onChange(clip.copy(startMs = it.coerceAtLeast(0))) } }
-                NumberField("Trim in", clip.trimInMs.toString(), Modifier.weight(1f)) { v -> v.toLongOrNull()?.let { onChange(clip.copy(trimInMs = it.coerceAtLeast(0))) } }
-                NumberField("Trim out", clip.trimOutMs.toString(), Modifier.weight(1f)) { v -> v.toLongOrNull()?.let { onChange(clip.copy(trimOutMs = it.coerceAtLeast(0))) } }
-            }
-            if (clip.kind == "audio" || clip.kind == "voice" || clip.kind == "sfx") {
-                Text("Volume ${(clip.volume * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                Slider(value = clip.volume, onValueChange = { onChange(clip.copy(volume = it)) }, valueRange = 0f..1f)
-            }
-            if (clip.kind == "video" || clip.kind == "image") {
-                Text("Opacity ${(clip.opacity * 100).toInt()}% · Scale ${(clip.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                Slider(value = clip.opacity, onValueChange = { onChange(clip.copy(opacity = it)) }, valueRange = 0.1f..1f)
-                Slider(value = clip.scale, onValueChange = { onChange(clip.copy(scale = it)) }, valueRange = 0.1f..3f)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { onChange(clip.copy(enabled = !clip.enabled)) }) { Text(if (clip.enabled) "On" else "Off") }
-                OutlinedButton(onClick = { onMove(-1) }, enabled = canMoveLeft) { Text("←") }
-                OutlinedButton(onClick = { onMove(1) }, enabled = canMoveRight) { Text("→") }
-                OutlinedButton(onClick = onDelete) { Text("Del") }
-            }
-        }
-    }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+    )
 }
 
 @Composable
-private fun SubtitleCard(cue: SrtCue, onText: (String) -> Unit, onShift: (Long) -> Unit, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Cue ${cue.index} · ${SrtTime.format(cue.startMs)} → ${SrtTime.format(cue.endMs)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            OutlinedTextField(value = cue.text, onValueChange = onText, label = { Text("Text") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { onShift(-500) }) { Text("−.5s") }
-                OutlinedButton(onClick = { onShift(500) }) { Text("+.5s") }
-                OutlinedButton(onClick = { onShift(-5000) }) { Text("−5s") }
-                OutlinedButton(onClick = { onShift(5000) }) { Text("+5s") }
-                OutlinedButton(onClick = onDelete) { Text("Del") }
+private fun SubtitleEditorDialog(
+    project: MediaProject,
+    onEditText: (Int, String) -> Unit,
+    onShift: (Int, Long) -> Unit,
+    onDelete: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    style: SubtitleStyle,
+    onStyle: (SubtitleStyle) -> Unit,
+    onClose: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Subtitles (${project.subtitles.size})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallBtn("+ Cue") { onAdd() }
+                    SmallBtn("Import SRT") { onImport() }
+                    SmallBtn("Export SRT") { onExport() }
+                }
+                Column(
+                    Modifier.height(260.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    project.subtitles.forEachIndexed { i, cue ->
+                        Card {
+                            Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${SrtTime.format(cue.startMs)} → ${SrtTime.format(cue.endMs)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                OutlinedTextField(value = cue.text, onValueChange = { onEditText(i, it) }, label = { Text("Text") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    SmallBtn("−.5") { onShift(i, -500) }
+                                    SmallBtn("+.5") { onShift(i, 500) }
+                                    SmallBtn("−5") { onShift(i, -5000) }
+                                    SmallBtn("+5") { onShift(i, 5000) }
+                                    SmallBtn("Del") { onDelete(i) }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Style · ${style.fontSizeSp}sp", style = MaterialTheme.typography.labelSmall)
+                Slider(value = style.fontSizeSp.toFloat(), onValueChange = { onStyle(style.copy(fontSizeSp = it.toInt())) }, valueRange = 12f..64f)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("bottom" to "Bottom", "center" to "Center", "top" to "Top").forEach { (k, label) -> SmallBtn(label) { onStyle(style.copy(alignment = k)) } }
+                }
             }
-        }
-    }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+    )
 }
 
 @Composable
-private fun SubtitleStyleCard(style: SubtitleStyle, onStyle: (SubtitleStyle) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Subtitle style · ${style.fontSizeSp}sp", style = MaterialTheme.typography.titleSmall)
-        Slider(value = style.fontSizeSp.toFloat(), onValueChange = { onStyle(style.copy(fontSizeSp = it.toInt())) }, valueRange = 12f..64f)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("bottom" to "Bottom", "center" to "Center", "top" to "Top").forEach { (k, label) ->
-                Button(onClick = { onStyle(style.copy(alignment = k)) }) { Text(label) }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0xFFFFFFFFL to "White", 0xFFFFF176L to "Yellow", 0xFFFF5252L to "Red").forEach { (argb, label) ->
-                OutlinedButton(onClick = { onStyle(style.copy(colorArgb = argb)) }) { Text(label) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NumberField(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+private fun NumField(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label, maxLines = 1) },
+        label = { Text(label, maxLines = 1, fontSize = 10.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,

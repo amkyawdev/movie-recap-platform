@@ -12,6 +12,7 @@ import com.movierecap.platform.editor.Scene
 import com.movierecap.platform.editor.SubtitleCue
 import com.movierecap.platform.editor.engine.VideoExportPipeline
 import com.movierecap.platform.editor.project.MediaProject
+import com.movierecap.platform.media.export.MediaStoreSaver
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -115,7 +116,14 @@ class RenderController(
                 pipeline.export(transformer, composition, outputPath)
                 poller.cancel()
                 stateMachine.complete(outputPath)
-                addRecord(project, "COMPLETED", started, outputUri = Uri.fromFile(File(outputPath)).toString())
+                // Publish into the phone's Movies/MovieRenderStudio (Gallery) so
+                // the rendered MP4 is visible in storage, not just app-private.
+                val saved = MediaStoreSaver.saveVideo(
+                    context,
+                    File(outputPath),
+                    "MovieRender_${System.currentTimeMillis()}.mp4",
+                )
+                addRecord(project, "COMPLETED", started, outputUri = (saved ?: Uri.fromFile(File(outputPath))).toString())
             } catch (ce: CancellationException) {
                 stateMachine.cancel()
                 addRecord(project, "CANCELLED", started)

@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
-enum class Screen { ONBOARDING, AUTH, HOME, ACCOUNT, AUTORECAP, EDITOR, TTS, RENDER, SETTINGS }
+enum class Screen { ONBOARDING, AUTH, HOME, ACCOUNT, EDITOR, TTS, RENDER, SETTINGS }
 
 /**
  * Lightweight state-based navigation (kept dependency-light). Flow:
@@ -76,10 +76,6 @@ fun AppNavHost(container: AppContainer) {
             deviceId = container.deviceId,
             onBack = { screen = Screen.SETTINGS },
             onSignedOut = { screen = Screen.AUTH },
-        )
-        Screen.AUTORECAP -> com.movierecap.platform.editor.autorecap.AutoRecapScreen(
-            container = container,
-            onBack = { screen = Screen.HOME },
         )
         Screen.EDITOR -> EditorScreen(
             container = container,
