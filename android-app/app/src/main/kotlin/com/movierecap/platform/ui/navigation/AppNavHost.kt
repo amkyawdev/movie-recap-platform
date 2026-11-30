@@ -1,11 +1,13 @@
 package com.movierecap.platform.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.ui.account.AccountScreen
@@ -30,7 +32,7 @@ enum class Screen { ONBOARDING, AUTH, HOME, ACCOUNT, EDITOR, TTS, RENDER, SETTIN
 @Composable
 fun AppNavHost(container: AppContainer) {
     var screen by remember { mutableStateOf(Screen.ONBOARDING) }
-    var renderProjectId by remember { mutableStateOf<String?>(null) }
+    var renderProjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionCheckDone by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -53,6 +55,12 @@ fun AppNavHost(container: AppContainer) {
         }.getOrDefault(false)
         sessionCheckDone = true
         if (has) screen = Screen.HOME
+    }
+
+    // System Back from any sub-screen returns to the shell instead of exiting
+    // the app. Inside the shell, MainShell handles tab-level Back itself.
+    BackHandler(enabled = screen != Screen.ONBOARDING && screen != Screen.AUTH && screen != Screen.HOME) {
+        screen = Screen.HOME
     }
 
     when (screen) {
