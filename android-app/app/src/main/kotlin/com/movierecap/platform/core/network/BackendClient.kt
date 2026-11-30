@@ -103,10 +103,14 @@ class BackendClient(
         }
         if (!response.isSuccessful) {
             val body = response.body?.string()
-            val code = runCatching {
-                Json.json.decodeFromString<ApiErrorBody>(body ?: "").error?.code
+            val err = runCatching {
+                Json.json.decodeFromString<ApiErrorBody>(body ?: "").error
             }.getOrNull()
-            throw ApiException(response.code, code ?: "http_${response.code}", readable(response.code))
+            val code = err?.code ?: "http_${response.code}"
+            // Surface the server's own message when present (e.g. "This Gmail is
+            // already registered", "pending admin approval", etc.).
+            val message = err?.message?.takeIf { it.isNotBlank() } ?: readable(response.code)
+            throw ApiException(response.code, code, message)
         }
         return response
     }
