@@ -46,7 +46,11 @@ function getInference(env: Env) {
 }
 
 /** Build services for an Env. `storeOverride` lets tests inject MemoryStore. */
-export async function buildRouter(env: Env, storeOverride?: Store): Promise<Router> {
+export async function buildRouter(
+  env: Env,
+  storeOverride?: Store,
+  ctx?: { waitUntil(promise: Promise<unknown>): void },
+): Promise<Router> {
   const cfg = loadConfig(env);
   const executor = await getExecutor(env);
   const store: Store = storeOverride ?? new NeonStore(executor);
@@ -78,9 +82,10 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
           ],
         ],
       };
-      // Fire-and-forget: never block the HTTP response (login/register) on
-      // Telegram delivery latency, or the client can hit a read timeout.
-      Promise.all(admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})));
+      // Deliver without blocking the HTTP response; ctx.waitUntil keeps the
+      // isolate alive so the send completes after the response is returned.
+      const send = Promise.all(admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})));
+      if (ctx) ctx.waitUntil(send);
     },
     // Login code goes ONLY to the admin bot; users must come ask the admin for it.
     onLoginCode: async (_userId, userEmail, code) => {
@@ -93,8 +98,19 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
         '',
         'Single-use. Give this to the user only when you approve; do not auto-send it.',
       ].join('\n');
-      // Fire-and-forget (not awaited) so login responds instantly.
-      Promise.all(admins.map((tgId) => api.sendMessage(tgId, text).catch(() => {})));
+      // Deliver via ctx.waitUntil so login responds instantly yet the code
+      // actually reaches the operator's bot. Log success/failure for diagnosis.
+      const send = Promise.all(
+        admins.map(async (tgId) => {
+          try {
+            await api.sendMessage(tgId, text);
+            console.log('login-code delivered to telegram', tgId);
+          } catch (e) {
+            console.error('login-code delivery failed', tgId, e instanceof Error ? e.message : String(e));
+          }
+        }),
+      );
+      if (ctx) ctx.waitUntil(send);
     },
   });
 
@@ -116,9 +132,13 @@ export async function buildRouter(env: Env, storeOverride?: Store): Promise<Rout
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: { waitUntil(promise: Promise<unknown>): void },
+  ): Promise<Response> {
     try {
-      const router = await buildRouter(env);
+      const router = await buildRouter(env, undefined, ctx);
       return await router.handle(request, env);
     } catch (e) {
       console.error('worker boot error', e);
