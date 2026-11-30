@@ -47,6 +47,7 @@ import com.movierecap.platform.ui.tts.TtsScreen
 fun MainShell(
     container: AppContainer,
     onOpenAccount: () -> Unit,
+    onOpenResources: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = MainTab.entries
@@ -87,7 +88,12 @@ fun MainShell(
                 )
                 1 -> TtsScreen(container = container, onBack = { tab = 0 })
                 2 -> RenderScreen(container = container, initialProjectId = null, onBack = { tab = 0 })
-                else -> SettingsScreen(container = container, onBack = { tab = 0 }, onOpenAccount = onOpenAccount)
+                else -> SettingsScreen(
+                    container = container,
+                    onBack = { tab = 0 },
+                    onOpenAccount = onOpenAccount,
+                    onOpenResources = onOpenResources,
+                )
             }
         }
     }

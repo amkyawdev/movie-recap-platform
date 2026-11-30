@@ -16,13 +16,14 @@ import com.movierecap.platform.ui.editor.EditorScreen
 import com.movierecap.platform.ui.main.MainShell
 import com.movierecap.platform.ui.onboarding.OnboardingScreen
 import com.movierecap.platform.ui.render.RenderScreen
+import com.movierecap.platform.ui.resource.ResourceDownloadScreen
 import com.movierecap.platform.ui.settings.SettingsScreen
 import com.movierecap.platform.ui.tts.TtsScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
-enum class Screen { ONBOARDING, AUTH, HOME, ACCOUNT, EDITOR, TTS, RENDER, SETTINGS }
+enum class Screen { ONBOARDING, AUTH, HOME, ACCOUNT, EDITOR, TTS, RENDER, SETTINGS, RESOURCES }
 
 /**
  * Lightweight state-based navigation (kept dependency-light). Flow:
@@ -78,7 +79,11 @@ fun AppNavHost(container: AppContainer) {
             initialChecking = !sessionCheckDone,
             onAuthenticated = { screen = Screen.HOME },
         )
-        Screen.HOME -> MainShell(container = container, onOpenAccount = { screen = Screen.ACCOUNT })
+        Screen.HOME -> MainShell(
+            container = container,
+            onOpenAccount = { screen = Screen.ACCOUNT },
+            onOpenResources = { screen = Screen.RESOURCES },
+        )
         Screen.ACCOUNT -> AccountScreen(
             authRepository = container.authRepository,
             deviceId = container.deviceId,
@@ -106,6 +111,11 @@ fun AppNavHost(container: AppContainer) {
             container = container,
             onBack = { screen = Screen.HOME },
             onOpenAccount = { screen = Screen.ACCOUNT },
+            onOpenResources = { screen = Screen.RESOURCES },
+        )
+        Screen.RESOURCES -> ResourceDownloadScreen(
+            resourceManager = container.resourceManager,
+            onBack = { screen = Screen.HOME },
         )
     }
 }

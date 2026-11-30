@@ -56,6 +56,7 @@ fun SettingsScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
+    onOpenResources: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val settings = container.appSettings
@@ -175,6 +176,7 @@ fun SettingsScreen(
         onLocaleChange = { code -> scope.launch { settings.setLocale(code); locale = code } },
         onThemeChange = { mode -> scope.launch { settings.setThemeMode(mode); themeMode = mode.name } },
         onOpenAccount = onOpenAccount,
+        onOpenResources = onOpenResources,
     )
 }
 
@@ -189,6 +191,7 @@ fun SettingsContent(
     onLocaleChange: (String) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onOpenAccount: () -> Unit,
+    onOpenResources: () -> Unit = {},
 ) {
     ScreenColumn {
         SectionCard {
@@ -233,6 +236,15 @@ fun SettingsContent(
         )
         if (message != null) {
             Text(message, color = MaterialTheme.colorScheme.primary)
+        }
+
+        Text("Resources", style = MaterialTheme.typography.titleMedium)
+        SectionCard {
+            Text(
+                "Optional assets (fonts, models, effect packs) are downloaded on demand and can be removed to free space.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            ToolButton("Manage downloaded resources", onClick = onOpenResources, modifier = Modifier.fillMaxWidth())
         }
 
         Text("Active user", style = MaterialTheme.typography.titleMedium)
