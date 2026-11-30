@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -43,16 +44,26 @@ class VideoExportPipeline {
 
     /** Assembles the composition for [timeline]; throws when no video scenes exist. */
     fun buildComposition(timeline: PreviewTimeline): Composition {
-        // One edited media item per enabled scene, in timeline order.
+        // One edited media item per enabled scene, in timeline start order.
         val items = timeline.scenes
             .sortedBy { it.startMs }
             .mapNotNull { scene ->
                 val source = scene.sourceUri ?: return@mapNotNull null
-                EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.parse(source)))
+                // Clip (trim) the source at the MediaItem level; 0 "end" means "to the end".
+                val mediaItem = MediaItem.Builder()
+                    .setUri(source)
+                    .setClipStartPositionMs(scene.trimInMs)
+                    .apply { if (scene.trimOutMs > scene.trimInMs) setClipEndPositionMs(scene.trimOutMs) }
+                    .build()
+                val videoEffects = mutableListOf<androidx.media3.common.Effect>(Presentation.createForHeight(1920))
+                if (ENABLE_SUBTITLE_TEXT_OVERLAY && timeline.subtitles.isNotEmpty()) {
+                    videoEffects.add(OverlayEffect(listOf(SubtitleTextOverlay(scene.startMs, scene.endMs, timeline.subtitles))))
+                }
+                EditedMediaItem.Builder(mediaItem)
                     .setEffects(
                         Effects(
                             /* audioProcessors = */ emptyList(),
-                            /* videoEffects = */ listOf(Presentation.createForHeight(1920)),
+                            /* videoEffects = */ videoEffects,
                         ),
                     )
                     .build()
@@ -85,5 +96,15 @@ class VideoExportPipeline {
             done.set(true)
         }
         transformer.start(composition, outputPath)
+    }
+
+    companion object {
+        /**
+         * Subtitle burn-in uses a Media3 GPU [SubtitleTextOverlay] layer. It
+         * compiles and is covered by unit tests, but has not been verified on a
+         * physical device (no device in this sandbox), so it defaults to OFF to
+         * avoid silently corrupting exports until confirmed on hardware.
+         */
+        const val ENABLE_SUBTITLE_TEXT_OVERLAY = false
     }
 }
