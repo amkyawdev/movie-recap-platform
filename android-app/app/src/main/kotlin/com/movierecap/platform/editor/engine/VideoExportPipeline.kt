@@ -1,7 +1,6 @@
 package com.movierecap.platform.editor.engine
 
 import android.content.Context
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -15,6 +14,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import com.movierecap.platform.editor.PreviewTimeline
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -23,49 +23,56 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /**
  * FINAL MP4 export — native Android Media3 Transformer pipeline (1.4.x API).
  * The WebGL preview is NOT the export engine; this is. It consumes the shared
- * [PreviewTimeline] scenes and produces an MP4 at [outputPath] (a filesystem
- * path, passed as a String per the media3 Transformer.start contract).
+ * [PreviewTimeline] scenes and produces an MP4 at [outputPath].
+ *
+ * Note (v0.1.x): each enabled scene is exported as its full source clip, in
+ * timeline start order. Clipping today comes from the project model's trim
+ * fields in the editor but Media3 1.4.1's EditedMediaItem.Builder does not
+ * expose setClippingConfiguration, so trim/transitions are applied by later
+ * versions. On-screen subtitle burn-in is a separate step that will use a
+ * TextOverlay; the current build exports the SRT alongside the MP4.
  */
 @OptIn(UnstableApi::class)
 class VideoExportPipeline {
 
-    suspend fun export(
-        context: Context,
-        timeline: PreviewTimeline,
-        outputPath: String,
-        progressListener: (Int) -> Unit = {},
-    ): ExportResult = suspendCancellableCoroutine { cont ->
-        val transformer = Transformer.Builder(context)
+    /** Builds a standalone [Transformer] so a controller can poll progress and cancel it. */
+    fun buildTransformer(context: Context): Transformer =
+        Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .build()
 
-        // One edited media item per selected scene (full source clip).
-        val items = timeline.scenes.mapNotNull { scene ->
-            val source = scene.sourceUri ?: return@mapNotNull null
-            EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.parse(source)))
-                .setEffects(
-                    Effects(
-                        /* audioProcessors = */ emptyList(),
-                        /* videoEffects = */ listOf(Presentation.createForHeight(1920)),
-                    ),
-                )
-                .build()
-        }
-        if (items.isEmpty()) {
-            cont.resumeWithException(IllegalStateException("No available scenes to export"))
-            return@suspendCancellableCoroutine
-        }
-        val sequence = EditedMediaItemSequence(items)
-        val composition = Composition.Builder(sequence).build()
+    /** Assembles the composition for [timeline]; throws when no video scenes exist. */
+    fun buildComposition(timeline: PreviewTimeline): Composition {
+        // One edited media item per enabled scene, in timeline order.
+        val items = timeline.scenes
+            .sortedBy { it.startMs }
+            .mapNotNull { scene ->
+                val source = scene.sourceUri ?: return@mapNotNull null
+                EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.parse(source)))
+                    .setEffects(
+                        Effects(
+                            /* audioProcessors = */ emptyList(),
+                            /* videoEffects = */ listOf(Presentation.createForHeight(1920)),
+                        ),
+                    )
+                    .build()
+            }
+        check(items.isNotEmpty()) { "No available video scenes to export" }
+        return Composition.Builder(EditedMediaItemSequence(items)).build()
+    }
+
+    /** Runs an existing [transformer] to [outputPath], completing/cancelling the coroutine. */
+    suspend fun export(
+        transformer: Transformer,
+        composition: Composition,
+        outputPath: String,
+    ): ExportResult = suspendCancellableCoroutine { cont ->
+        File(outputPath).parentFile?.mkdirs()
 
         val done = AtomicBoolean(false)
-        progressListener(0)
         transformer.addListener(object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                if (done.compareAndSet(false, true)) {
-                    progressListener(100)
-                    cont.resume(exportResult)
-                }
+                if (done.compareAndSet(false, true)) cont.resume(exportResult)
             }
 
             override fun onError(composition: Composition, exportResult: ExportResult, exception: ExportException) {

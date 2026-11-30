@@ -12,15 +12,19 @@ export interface SqlExecutor {
  */
 export async function createNeonExecutor(connectionString: string): Promise<SqlExecutor> {
   const { neon } = await import('@neondatabase/serverless');
-  // neon() supports both tagged-template and string queries; the published types
-  // only expose the tagged-template form, so adapt with a narrow cast.
-  const sql = neon(connectionString) as unknown as (text: string, ...params: unknown[]) => Promise<unknown[]>;
+  // `neon()` returns a tagged-template query function; for dynamic queries with
+  // `$1`-style placeholders the driver requires the `.query(text, params)` form
+  // (plain `sql(text, ...params)` calls were removed in v1). The published
+  // types only expose the tagged form, so narrow-cast to expose `.query`.
+  const sql = neon(connectionString) as {
+    query<T = Record<string, unknown>>(text: string, params?: unknown[], opts?: object): Promise<T[]>;
+  };
   return {
     async queryRows<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]> {
-      return (await sql(text, ...(params ?? []))) as T[];
+      return (await sql.query(text, params ?? [])) as T[];
     },
     async execute(text: string, params?: unknown[]): Promise<void> {
-      await sql(text, ...(params ?? []));
+      await sql.query(text, params ?? []);
     },
   };
 }

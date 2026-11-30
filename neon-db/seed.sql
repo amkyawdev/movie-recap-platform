@@ -23,7 +23,8 @@ INSERT INTO feature_flags (key, value, description) VALUES
   ('resource_download_required','true'::jsonb,  'App fetches resource manifest post-install and downloads essentials'),
   ('ai_jobs_enabled',         'true'::jsonb,   'AI recap job queue enabled'),
   ('webgl_preview_enabled',   'true'::jsonb,   'WebGL live preview feature flag'),
-  ('auto_download_ai_models', 'false'::jsonb,  'Automatic model download NEVER enabled; models are on-demand only')
+  ('auto_download_ai_models', 'false'::jsonb,  'Automatic model download NEVER enabled; models are on-demand only'),
+  ('registration_requires_approval', 'true'::jsonb, 'New registrations are pending until an admin approves them via Telegram')
 ON CONFLICT (key) DO NOTHING;
 
 -- ---------------------------------------------------------------------

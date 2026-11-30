@@ -29,12 +29,22 @@ class ResourceManager(
         return manifest
     }
 
+    /**
+     * True when a resource entry can be downloaded to the device.
+     *
+     * `model` resources are deliberately NOT downloadable: AI (including TTS)
+     * runs through the backend / HuggingFace Inference API, never by pulling a
+     * model artifact onto the device. The UI relies on this to avoid offering
+     * an impossible download.
+     */
+    fun canDownload(entry: ResourceEntry): Boolean = entry.kind != "model"
+
     /** Download all non-optional resources across essential/optional packs. */
     suspend fun downloadPublicResources(manifest: ResourceManifest): Int {
         val targets = manifest.packs
             .filter { it.category != "ai" }
             .flatMap { it.resources }
-            .filter { !it.optional }
+            .filter { !it.optional && canDownload(it) }
         var done = 0
         for (entry in targets) {
             if (versionManager.needsUpdate(entry.id, entry.version)) {
@@ -45,15 +55,11 @@ class ResourceManager(
         return done
     }
 
-    /** On-demand AI model download after device + storage checks. */
-    suspend fun downloadAiModel(entry: ResourceEntry): Result<InstalledResource> {
-        val problems = downloadManager.preflightChecks(entry)
-        if (problems.isNotEmpty()) return Result.failure(IllegalStateException(problems.joinToString(" ")))
-        return runCatching { downloadManager.download(entry) }
-    }
-
     /** Enqueue a single resource via WorkManager (used by BootstrapManager). */
     fun enqueue(entry: ResourceEntry) {
+        if (!canDownload(entry)) {
+            throw IllegalArgumentException("Model resources are not downloadable on-device: ${entry.id}")
+        }
         val request = OneTimeWorkRequestBuilder<ResourceDownloadWorker>()
             .setConstraints(
                 Constraints.Builder()

@@ -196,6 +196,10 @@ export class MemoryStore implements Store {
   async isAdminTelegram(telegramUserId: number): Promise<boolean> {
     return this.telegramAdmins.has(telegramUserId);
   }
+
+  async listTelegramAdminIds(): Promise<number[]> {
+    return Array.from(this.telegramAdmins);
+  }
   async insertUpdateReceipt(updateId: number): Promise<boolean> {
     if (this.updateReceipts.has(updateId)) return false;
     this.updateReceipts.add(updateId);

@@ -296,6 +296,11 @@ export class NeonStore implements Store {
     );
   }
 
+  async listTelegramAdminIds(): Promise<number[]> {
+    const rows = await this.sql.queryRows('SELECT telegram_user_id FROM telegram_admin_allowlist');
+    return rows.map((r) => Number(r.telegram_user_id));
+  }
+
   async isAdminTelegram(telegramUserId: number): Promise<boolean> {
     const rows = await this.sql.queryRows('SELECT role FROM telegram_admin_allowlist WHERE telegram_user_id = $1', [telegramUserId]);
     return rows.length > 0;

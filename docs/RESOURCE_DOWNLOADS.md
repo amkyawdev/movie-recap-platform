@@ -14,7 +14,7 @@ install -> BootstrapManager.ensurePostInstallResources()
 
 - `GET /api/v1/resources/manifest`:
   - anonymous -> only `essential`/`optional` public resources;
-  - authenticated -> also private **AI model artifacts**.
+  - authenticated -> also private resources.
 - Each resource ships `version`, `sizeBytes`, `sha256`, `requires`, and a
   **short-lived signed download URL** (HMAC over `resource:version:expiry`).
   The R2 key is never exposed to the client.
@@ -41,7 +41,8 @@ install -> BootstrapManager.ensurePostInstallResources()
 ## Rules
 
 - Downloads never execute downloaded files as code (parameters only, verified).
-- Large AI models are downloaded **on demand** only, after
+- AI models are NOT downloaded to the device; TTS runs over the HuggingFace
+Inference API with free/open models. Non-AI resources are downloaded **on demand** only, after
   `preflightChecks` (storage) and explicit user action.
 - Version updates replace the active version atomically; failures leave the
   previous active version intact.

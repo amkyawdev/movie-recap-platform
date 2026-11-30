@@ -153,3 +153,91 @@ describe('telegram webhook security and idempotency', () => {
     expect(api.sent[0]!.text).toContain('linked');
   });
 });
+
+describe('telegram inline menu', () => {
+  it('/start returns a navigable keyboard without admin buttons for normal users', async () => {
+    const { commands } = build();
+    const kb = await commands.menuFor(123, '/start');
+    const labels = kb!.inline_keyboard.flat().map((b) => b.text);
+    expect(labels).toContain('👤 Account');
+    expect(labels).toContain('ℹ️ Help');
+    expect(labels).not.toContain('🛡️ Admin panel');
+  });
+
+  it('allowlisted admins see admin buttons in the main menu', async () => {
+    const { store, commands } = build();
+    const admin = await store.createUser('admin@example.com', null);
+    store.addRole(admin.id, 'admin');
+    store.telegramAdmins.add(777);
+    await seedCodes(store, admin.id, 'ADMIN001');
+    await commands.handle(777, null, '/link ADMIN001');
+    const kb = await commands.menuFor(777, '/start');
+    const labels = kb!.inline_keyboard.flat().map((b) => b.text);
+    expect(labels).toContain('🛡️ Admin panel');
+    expect(labels).toContain('👥 Users');
+  });
+
+  it('callback resolves to a command result and keeps a keyboard', async () => {
+    const { store, commands } = build();
+    const admin = await store.createUser('admin@example.com', null);
+    store.addRole(admin.id, 'admin');
+    store.telegramAdmins.add(777);
+    await seedCodes(store, admin.id, 'ADMIN001');
+    await commands.handle(777, null, '/link ADMIN001');
+    const res = await commands.handleCallback(777, 'cmd:/stats');
+    expect(res.text).toContain('Stats');
+    expect(res.keyboard).toBeTruthy();
+  });
+
+  it('non-hub callback falls back to a navigation keyboard', async () => {
+    const { commands } = build();
+    const res = await commands.handleCallback(555, 'cmd:/me');
+    expect(res.text.length).toBeGreaterThan(0);
+    const labels = res.keyboard!.inline_keyboard.flat().map((b) => b.text);
+    expect(labels).toContain('ℹ️ Help');
+    expect(labels).toContain('👤 Account');
+  });
+});
+
+describe('telegram registration approval', () => {
+  async function adminDeps() {
+    const { store, commands } = build();
+    const admin = await store.createUser('boss@example.com', null);
+    store.addRole(admin.id, 'admin');
+    store.telegramAdmins.add(777);
+    await seedCodes(store, admin.id, 'ADMIN001');
+    await commands.handle(777, null, '/link ADMIN001');
+    const pending = await store.createUser('fresh@example.com', null);
+    await store.setUserStatus(pending.id, 'pending');
+    return { store, commands, pending };
+  }
+
+  it('lists pending registrations for admins', async () => {
+    const { commands, pending } = await adminDeps();
+    const reply = await commands.handle(777, null, '/pending');
+    expect(reply).toContain('fresh@example.com');
+    expect(reply.toLowerCase()).toContain('pending');
+    expect(reply).not.toContain('approved');
+  });
+
+  it('approves a pending registration by id', async () => {
+    const { store, commands, pending } = await adminDeps();
+    const reply = await commands.handle(777, null, `/approve ${pending.id}`);
+    expect(reply.toLowerCase()).toContain('approved');
+    expect((await store.findUserById(pending.id))?.status).toBe('active');
+  });
+
+  it('rejects (deletes) a pending registration via inline button', async () => {
+    const { store, commands, pending } = await adminDeps();
+    const res = await commands.handleCallback(777, `reject:${pending.id}`);
+    expect(res.text.toLowerCase()).toContain('removed');
+    expect((await store.findUserById(pending.id))?.status).toBe('deleted');
+  });
+
+  it('refuses to approve a user not awaiting approval', async () => {
+    const { store, commands } = await adminDeps();
+    const active = await store.createUser('already@example.com', null);
+    const reply = await commands.handle(777, null, `/approve ${active.id}`);
+    expect(reply.toLowerCase()).toContain('not pending');
+  });
+});
