@@ -176,5 +176,8 @@ fun AuthScreen(
 private fun Throwable.readable(): String = when (this) {
     is ApiException -> message ?: "Request failed"
     is PendingApprovalException -> message ?: "Pending approval"
-    else -> message ?: "Request failed"
+    else -> buildString {
+        append("Request failed (${this@readable.javaClass.simpleName})")
+        cause?.message?.let { append(": $it") }
+    }
 }
