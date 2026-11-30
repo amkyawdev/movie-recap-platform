@@ -305,8 +305,8 @@ export class NeonStore implements Store {
 
   async listNeonPendingUsers(): Promise<Array<{ id: string; email: string; name: string | null; createdAt: string }>> {
     const rows = await this.sql.queryRows(
-      "SELECT id::text AS id, email, name, to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at " +
-        'FROM "neon_auth"."user" WHERE email_verified = false AND banned = false ORDER BY created_at ASC',
+      "SELECT id::text AS id, email, name, to_char(\"createdAt\", 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at " +
+        'FROM "neon_auth"."user" WHERE "emailVerified" = false AND banned = false ORDER BY "createdAt" ASC',
     );
     return rows.map((r) => ({
       id: String(r.id),
@@ -320,11 +320,11 @@ export class NeonStore implements Store {
     const id = NEON_UUID_RE.test(ref.trim()) ? ref.trim() : null;
     const rows = id
       ? await this.sql.queryRows(
-          'UPDATE "neon_auth"."user" SET email_verified = true, banned = false, ban_reason = NULL, ban_expires = NULL WHERE id = $1::uuid RETURNING email',
+          'UPDATE "neon_auth"."user" SET \"emailVerified\" = true, banned = false, \"banReason\" = NULL, \"banExpires\" = NULL WHERE id = $1::uuid RETURNING email',
           [id],
         )
       : await this.sql.queryRows(
-          'UPDATE "neon_auth"."user" SET email_verified = true, banned = false, ban_reason = NULL, ban_expires = NULL WHERE lower(email) = lower($1) RETURNING email',
+          'UPDATE "neon_auth"."user" SET \"emailVerified\" = true, banned = false, \"banReason\" = NULL, \"banExpires\" = NULL WHERE lower(email) = lower($1) RETURNING email',
           [ref.trim()],
         );
     if (rows.length === 0) return { ok: false, error: 'User not found' };
@@ -335,11 +335,11 @@ export class NeonStore implements Store {
     const id = NEON_UUID_RE.test(ref.trim()) ? ref.trim() : null;
     const rows = id
       ? await this.sql.queryRows(
-          'UPDATE "neon_auth"."user" SET banned = true, ban_reason = \'rejected by admin\', ban_expires = NULL WHERE id = $1::uuid RETURNING email',
+          'UPDATE "neon_auth"."user" SET banned = true, \"banReason\" = \'rejected by admin\', \"banExpires\" = NULL WHERE id = $1::uuid RETURNING email',
           [id],
         )
       : await this.sql.queryRows(
-          'UPDATE "neon_auth"."user" SET banned = true, ban_reason = \'rejected by admin\', ban_expires = NULL WHERE lower(email) = lower($1) RETURNING email',
+          'UPDATE "neon_auth"."user" SET banned = true, \"banReason\" = \'rejected by admin\', \"banExpires\" = NULL WHERE lower(email) = lower($1) RETURNING email',
           [ref.trim()],
         );
     if (rows.length === 0) return { ok: false, error: 'User not found' };
@@ -349,11 +349,11 @@ export class NeonStore implements Store {
   async listNeonUsers(search?: string): Promise<Array<{ id: string; email: string; code: string | null; emailVerified: boolean; banned: boolean }>> {
     const q = (search ?? '').trim();
     const rows = await this.sql.queryRows(
-      'SELECT DISTINCT ON (u.id) u.id::text AS id, u.email AS email, v.value AS code, u.email_verified AS email_verified, u.banned AS banned ' +
+      'SELECT DISTINCT ON (u.id) u.id::text AS id, u.email AS email, v.value AS code, u.\"emailVerified\" AS email_verified, u.banned AS banned ' +
         'FROM "neon_auth"."user" u ' +
         'LEFT JOIN "neon_auth".verification v ON lower(v.identifier) = lower(u.email) ' +
         "WHERE ($1 = '' OR lower(u.email) LIKE lower('%' || $1 || '%')) " +
-        'ORDER BY u.id, v.created_at DESC',
+        'ORDER BY u.id, v.\"createdAt\" DESC',
       [q],
     );
     return rows.map((r) => ({

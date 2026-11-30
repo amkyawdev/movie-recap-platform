@@ -84,7 +84,16 @@ export async function buildRouter(
       };
       // Deliver without blocking the HTTP response; ctx.waitUntil keeps the
       // isolate alive so the send completes after the response is returned.
-      const send = Promise.all(admins.map((tgId) => api.sendMessage(tgId, text, { replyMarkup: keyboard }).catch(() => {})));
+      const send = Promise.all(
+        admins.map(async (tgId) => {
+          try {
+            await api.sendMessage(tgId, text, { replyMarkup: keyboard });
+            console.log('registration notice delivered to telegram', tgId);
+          } catch (e) {
+            console.error('registration notice delivery failed', tgId, e instanceof Error ? e.message : String(e));
+          }
+        }),
+      );
       if (ctx) ctx.waitUntil(send);
     },
     // Login code goes ONLY to the admin bot; users must come ask the admin for it.
