@@ -142,6 +142,11 @@ fun AppBackground(content: @Composable () -> Unit) {
     }
     Box(modifier = Modifier.fillMaxSize().background(gradient)) {
         val url = com.movierecap.platform.BuildConfig.BG_IMAGE_URL
+        // Text scrim: guarantees contrast for body copy over the gradient/image
+        // in both schemes, and keeps the image from washing text out.
+        val scrimAlpha = if (url.isNotBlank()) 0.60f else 0.35f
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)))
+
         if (url.isNotBlank()) {
             AsyncImage(
                 model = url,
@@ -197,11 +202,24 @@ fun ApplySystemBars(darkTheme: Boolean) {
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
+            // The view context can be a ContextThemeWrapper/ContextWrapper (and
+            // is a localised wrapper when ProvideAppLocale is active), so walk
+            // up instead of casting.
+            val window = view.context.findActivity()?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
+}
+
+/** Walks the ContextWrapper chain to the hosting Activity, if any. */
+internal fun android.content.Context.findActivity(): Activity? {
+    var ctx: android.content.Context? = this
+    while (ctx is android.content.ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
 }

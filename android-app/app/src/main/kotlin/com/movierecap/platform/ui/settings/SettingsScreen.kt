@@ -1,5 +1,6 @@
 package com.movierecap.platform.ui.settings
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,16 +16,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import com.movierecap.platform.BuildConfig
 import com.movierecap.platform.R
+import androidx.core.content.FileProvider
+import com.movierecap.platform.core.diagnostics.CrashLog
 import com.movierecap.platform.core.security.KeystorePrefs
 import com.movierecap.platform.core.settings.ThemeMode
 import com.movierecap.platform.di.AppContainer
@@ -57,9 +62,14 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenResources: () -> Unit = {},
+    hasCrashLog: Boolean = false,
+    onShareCrashLog: () -> Unit = {},
+    onClearCrashLog: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val settings = container.appSettings
+    val crashLog = remember { CrashLog.lastCrash(context) }
     var locale by rememberSaveable { mutableStateOf("en") }
     var themeMode by rememberSaveable { mutableStateOf(ThemeMode.DARK.name) }
     // Stored as a formatted label: AppUser itself is not Bundle-saveable.
@@ -177,6 +187,24 @@ fun SettingsScreen(
         onThemeChange = { mode -> scope.launch { settings.setThemeMode(mode); themeMode = mode.name } },
         onOpenAccount = onOpenAccount,
         onOpenResources = onOpenResources,
+        hasCrashLog = crashLog != null,
+        onShareCrashLog = {
+            runCatching {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    context.packageName + ".fileprovider",
+                    CrashLog.file(context),
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Movie Render Studio crash log")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share crash log"))
+            }
+        },
+        onClearCrashLog = { CrashLog.clear(context); message = "Crash log cleared." },
     )
 }
 
@@ -192,6 +220,9 @@ fun SettingsContent(
     onThemeChange: (ThemeMode) -> Unit,
     onOpenAccount: () -> Unit,
     onOpenResources: () -> Unit = {},
+    hasCrashLog: Boolean = false,
+    onShareCrashLog: () -> Unit = {},
+    onClearCrashLog: () -> Unit = {},
 ) {
     ScreenColumn {
         SectionCard {
@@ -267,6 +298,17 @@ fun SettingsContent(
                 "Admin/Telegram control and resource manifests are server-side; see docs/CLOUDFLARE_DEPLOYMENT.md.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (hasCrashLog) {
+                Text(
+                    "A crash log was captured on the last run.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    ToolButton("Share crash log", onClick = onShareCrashLog)
+                    ToolButton("Clear", onClick = onClearCrashLog)
+                }
+            }
         }
     }
 }

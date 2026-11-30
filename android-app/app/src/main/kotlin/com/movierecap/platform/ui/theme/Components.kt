@@ -62,10 +62,13 @@ fun ScreenColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // Unbounded parents (e.g. a scrollable host) would make heightIn(min =
+        // Infinity) throw, so only use the viewport height when it is bounded.
+        val minHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = maxHeight)
+                .heightIn(min = minHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding),
             verticalArrangement = verticalArrangement,

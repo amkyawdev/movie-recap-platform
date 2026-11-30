@@ -26,15 +26,16 @@ fun ProvideAppLocale(localeTag: String, content: @Composable () -> Unit) {
         return
     }
     val localized = remember(localeTag, context) {
-        val base = context.resources.configuration
-        val current = base.locales[0]
-        if (current.language == localeTag) {
-            context
-        } else {
-            val config = Configuration(base)
-            config.setLocale(Locale.forLanguageTag(localeTag))
-            context.createConfigurationContext(config)
-        }
+        runCatching {
+            val base = context.resources.configuration
+            if (base.locales[0].language == localeTag) {
+                context
+            } else {
+                val config = Configuration(base)
+                config.setLocale(Locale.forLanguageTag(localeTag))
+                context.createConfigurationContext(config)
+            }
+        }.getOrDefault(context)
     }
     CompositionLocalProvider(
         LocalContext provides localized,

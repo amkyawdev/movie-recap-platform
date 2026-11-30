@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -75,6 +76,7 @@ fun AuthScreen(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf(false) }
     var busy by rememberSaveable { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(initialChecking) {
         if (!initialChecking && phase == "checking") phase = "email"
@@ -95,7 +97,7 @@ fun AuthScreen(
                     .onFailure { e -> error = e.readable() }
             } else {
                 runCatching { authRepository.requestOtp(email.trim()) }
-                    .onSuccess { code = ""; phase = "code" }
+                    .onSuccess { message = "Access code requested. Ask the admin for it, then enter it below." }
                     .onFailure { e -> error = e.readable() }
             }
             busy = false
@@ -110,12 +112,23 @@ fun AuthScreen(
         code = code,
         busy = busy,
         error = error,
+        message = message,
         pending = pending,
         onModeChange = { mode = it; pending = false },
         onUsernameChange = { username = it },
         onEmailChange = { email = it },
         onCodeChange = { code = it.filter(Char::isDigit).take(6) },
         onSubmit = submit,
+        onRequestCode = {
+            busy = true
+            error = null
+            scope.launch {
+                runCatching { authRepository.requestOtp(email.trim()) }
+                    .onSuccess { message = "Access code requested. Ask the admin for it, then enter it below." }
+                    .onFailure { e -> error = e.readable() }
+                busy = false
+            }
+        },
         onVerify = {
             busy = true
             error = null
@@ -143,12 +156,14 @@ fun AuthContent(
     code: String,
     busy: Boolean,
     error: String?,
+    message: String?,
     pending: Boolean,
     onModeChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onCodeChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onRequestCode: () -> Unit,
     onVerify: () -> Unit,
     onResend: () -> Unit,
     onContactAdmin: () -> Unit,
@@ -182,7 +197,7 @@ fun AuthContent(
 
             when (phase) {
                 "checking" -> CircularProgressIndicator()
-                "email" -> {
+                else -> {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(
                             selected = mode == "login",
@@ -216,65 +231,74 @@ fun AuthContent(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Done,
+                            imeAction = if (mode == "login") ImeAction.Next else ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(
                             onDone = {
-                                if (!busy && email.isNotBlank() && (mode != "register" || username.isNotBlank())) onSubmit()
+                                if (mode == "register" && !busy && email.isNotBlank() && username.isNotBlank()) onSubmit()
                             },
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
-                        onClick = onSubmit,
-                        enabled = !busy && email.isNotBlank() && (mode != "register" || username.isNotBlank()),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(if (mode == "register") "Register" else "Login / Request access code")
+
+                    if (mode == "login") {
+                        // The 6-digit code is entered on the login screen itself,
+                        // so there is no second step to find.
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = onCodeChange,
+                            label = { Text("6-digit code from admin") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (!busy && code.length == 6) onVerify() },
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Button(
+                            onClick = onVerify,
+                            enabled = !busy && code.length == 6,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) {
+                            if (busy) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Login")
+                            }
                         }
-                    }
-                    if (mode == "register") {
+                        TextButton(
+                            onClick = onRequestCode,
+                            enabled = !busy && email.isNotBlank(),
+                        ) { Text("Send / resend access code") }
+                    } else {
+                        Button(
+                            onClick = onSubmit,
+                            enabled = !busy && email.isNotBlank() && username.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) {
+                            if (busy) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Register")
+                            }
+                        }
                         Text(
                             "New registrations are approved by an admin first.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                "code" -> {
-                    Text(
-                        "A single-use code was sent to the admin. Contact the admin to get it, then enter it below.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = onCodeChange,
-                        label = { Text("6-digit code") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { if (!busy && code.length == 6) onVerify() },
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = onVerify,
-                        enabled = !busy && code.length == 6,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("Login")
-                        }
+
+                    if (message != null) {
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    TextButton(onClick = onResend) { Text("Ask admin for a new code") }
                 }
             }
 
@@ -288,9 +312,11 @@ fun AuthContent(
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
-            TextButton(onClick = onContactAdmin) {
-                Text("Contact admin · TikTok @amkyaw.dev1", textAlign = TextAlign.Center)
-            }
+            // Single call-to-action instead of exposing the admin link text.
+            OutlinedButton(
+                onClick = onContactAdmin,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text("Click to connect") }
         }
     }
 }
@@ -310,9 +336,9 @@ private fun AuthLightPreview() {
     MovieRecapTheme(darkTheme = false) {
         AuthContent(
             phase = "email", mode = "login", username = "", email = "user@gmail.com", code = "",
-            busy = false, error = null, pending = false,
+            busy = false, error = null, message = null, pending = false,
             onModeChange = {}, onUsernameChange = {}, onEmailChange = {}, onCodeChange = {},
-            onSubmit = {}, onVerify = {}, onResend = {}, onContactAdmin = {},
+            onSubmit = {}, onRequestCode = {}, onVerify = {}, onResend = {}, onContactAdmin = {},
         )
     }
 }
@@ -323,22 +349,22 @@ private fun AuthDarkLargeFontPreview() {
     MovieRecapTheme(darkTheme = true) {
         AuthContent(
             phase = "email", mode = "register", username = "Mg Mg", email = "user@gmail.com", code = "",
-            busy = false, error = null, pending = false,
+            busy = false, error = null, message = null, pending = false,
             onModeChange = {}, onUsernameChange = {}, onEmailChange = {}, onCodeChange = {},
-            onSubmit = {}, onVerify = {}, onResend = {}, onContactAdmin = {},
+            onSubmit = {}, onRequestCode = {}, onVerify = {}, onResend = {}, onContactAdmin = {},
         )
     }
 }
 
-@Preview(name = "Auth code 360x640 dark", widthDp = 360, heightDp = 640, showBackground = true)
+@Preview(name = "Auth login+code 360x640 dark", widthDp = 360, heightDp = 640, showBackground = true)
 @Composable
 private fun AuthCodePreview() {
     MovieRecapTheme(darkTheme = true) {
         AuthContent(
-            phase = "code", mode = "login", username = "", email = "user@gmail.com", code = "1234",
-            busy = false, error = null, pending = false,
+            phase = "email", mode = "login", username = "", email = "user@gmail.com", code = "123456",
+            busy = false, error = null, message = null, pending = false,
             onModeChange = {}, onUsernameChange = {}, onEmailChange = {}, onCodeChange = {},
-            onSubmit = {}, onVerify = {}, onResend = {}, onContactAdmin = {},
+            onSubmit = {}, onRequestCode = {}, onVerify = {}, onResend = {}, onContactAdmin = {},
         )
     }
 }
