@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -15,9 +16,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import com.movierecap.platform.core.settings.ThemeMode
@@ -34,53 +38,109 @@ val Online = Color(0xFF00E676)
 val TextPrimary = Color(0xFFF3E8FF)
 val TextSecondary = Color(0xFFB9A7D0)
 
+/** Light-theme counterparts of the dark cinematic palette. */
+val BackgroundLight = Color(0xFFF6F1FF)
+val SurfaceLight = Color(0xFFFFFFFF)
+val SurfaceHighLight = Color(0xFFEDE3FA)
+val AccentLight = Color(0xFF7C3AED)
+val TextPrimaryLight = Color(0xFF1B1024)
+val TextSecondaryLight = Color(0xFF5B4A6E)
+
 private val DarkColors = darkColorScheme(
     primary = Accent,
     onPrimary = Color(0xFF14081F),
+    primaryContainer = AccentDim,
+    onPrimaryContainer = TextPrimary,
     secondary = AccentNeon,
-    tertiary = AccentDim,
+    tertiary = AccentNeon,
     background = Background,
     onBackground = TextPrimary,
     surface = Surface,
     onSurface = TextPrimary,
     surfaceVariant = SurfaceHigh,
+    onSurfaceVariant = TextSecondary,
+    outline = Color(0xFF6B5A85),
     error = Color(0xFFFF6B8B),
+    onError = Color(0xFF2A0710),
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF7C3AED),
+    primary = AccentLight,
     onPrimary = Color.White,
+    primaryContainer = Color(0xFFE9DDFF),
+    onPrimaryContainer = TextPrimaryLight,
     secondary = Color(0xFFA855F7),
     tertiary = Color(0xFF6D28D9),
-    background = Color(0xFFF6F1FF),
-    onBackground = Color(0xFF1B1024),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B1024),
-    surfaceVariant = Color(0xFFEDE3FA),
+    background = BackgroundLight,
+    onBackground = TextPrimaryLight,
+    surface = SurfaceLight,
+    onSurface = TextPrimaryLight,
+    surfaceVariant = SurfaceHighLight,
+    onSurfaceVariant = TextSecondaryLight,
+    outline = Color(0xFF8B7AA8),
     error = Color(0xFFB3261E),
+    onError = Color.White,
+)
+
+/**
+ * Typography with generous line height. Burmese (Myanmar) script stacks
+ * combining marks above and below the base glyph, so the Material default
+ * line height clips it at larger font scales. Every role gets 1.45x line
+ * height and no top/bottom trimming; the platform font family is kept so the
+ * system Myanmar fallback is used.
+ */
+private val AppTypography: Typography = run {
+    val base = Typography()
+    fun TextStyle.spacious() = copy(
+        lineHeight = fontSize * 1.45f,
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None,
+        ),
+    )
+    Typography(
+        displayLarge = base.displayLarge.spacious(),
+        displayMedium = base.displayMedium.spacious(),
+        displaySmall = base.displaySmall.spacious(),
+        headlineLarge = base.headlineLarge.spacious(),
+        headlineMedium = base.headlineMedium.spacious(),
+        headlineSmall = base.headlineSmall.spacious(),
+        titleLarge = base.titleLarge.spacious(),
+        titleMedium = base.titleMedium.spacious(),
+        titleSmall = base.titleSmall.spacious(),
+        bodyLarge = base.bodyLarge.spacious(),
+        bodyMedium = base.bodyMedium.spacious(),
+        bodySmall = base.bodySmall.spacious(),
+        labelLarge = base.labelLarge.spacious(),
+        labelMedium = base.labelMedium.spacious(),
+        labelSmall = base.labelSmall.spacious(),
+    )
+}
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /**
  * App-wide cinematic background behind every screen. If a remote background
  * image URL is provided at build time (`-PBG_IMAGE_URL=...`, e.g. a licensed
- * anime/CDN image) it is loaded via Coil over a dark purple gradient, with a
- * scrim for text contrast. Otherwise the gradient alone is used.
+ * anime/CDN image) it is loaded via Coil under a theme-aware scrim so text
+ * keeps its contrast in both light and dark mode. Otherwise a theme-aware
+ * gradient is used.
  */
 @Composable
 fun AppBackground(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF0B0614),
-                        Color(0xFF1A0B2E),
-                        Color(0xFF0B0614),
-                    ),
-                ),
-            ),
-    ) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val gradient = if (dark) {
+        Brush.verticalGradient(listOf(Color(0xFF0B0614), Color(0xFF1A0B2E), Color(0xFF0B0614)))
+    } else {
+        Brush.verticalGradient(listOf(BackgroundLight, SurfaceHighLight, BackgroundLight))
+    }
+    Box(modifier = Modifier.fillMaxSize().background(gradient)) {
         val url = com.movierecap.platform.BuildConfig.BG_IMAGE_URL
         if (url.isNotBlank()) {
             AsyncImage(
@@ -89,19 +149,16 @@ fun AppBackground(content: @Composable () -> Unit) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xD90B0614), Color(0x990B0614), Color(0xF20B0614)),
-                    ),
-                ),
-            )
+            val scrim = if (dark) {
+                Brush.verticalGradient(listOf(Color(0xD90B0614), Color(0x990B0614), Color(0xF20B0614)))
+            } else {
+                Brush.verticalGradient(listOf(Color(0xE6F6F1FF), Color(0xB3F6F1FF), Color(0xF2F6F1FF)))
+            }
+            Box(Modifier.fillMaxSize().background(scrim))
         }
         content()
     }
 }
-
-private val AppShapes = Shapes()
 
 @Composable
 fun MovieRecapTheme(
@@ -111,7 +168,7 @@ fun MovieRecapTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         shapes = AppShapes,
-        typography = Typography(),
+        typography = AppTypography,
         content = content,
     )
 }
@@ -129,15 +186,18 @@ fun MovieRecapTheme(
     MovieRecapTheme(darkTheme = dark, content = content)
 }
 
+/**
+ * System-bar icon contrast only. The bars themselves are transparent because
+ * [androidx.activity.enableEdgeToEdge] is enabled in MainActivity, so the app
+ * background shows through; setting `statusBarColor`/`navigationBarColor` here
+ * is deprecated and no longer done.
+ */
 @Composable
-fun ApplySystemBars(activity: Activity, darkTheme: Boolean) {
+fun ApplySystemBars(darkTheme: Boolean) {
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: activity.window
-            val bg = if (darkTheme) Background else Color(0xFFFBFBFC)
-            window.statusBarColor = bg.toArgb()
-            window.navigationBarColor = bg.toArgb()
+            val window = (view.context as Activity).window
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme

@@ -3,6 +3,7 @@ package com.movierecap.platform
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import com.movierecap.platform.ui.theme.MovieRecapTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             val container = (application as MovieRecapApp).container
@@ -24,7 +26,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
             MovieRecapTheme(themeMode = themeMode) {
-                ApplySystemBars(activity = this, darkTheme = dark)
+                ApplySystemBars(darkTheme = dark)
                 com.movierecap.platform.ui.theme.AppBackground {
                     AppNavHost(container)
                 }

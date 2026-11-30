@@ -1,7 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+      Edge-to-edge is enabled in MainActivity (enableEdgeToEdge), so system bar
+      colours are no longer set here: the transparent bars show the Compose
+      background, and icon contrast is driven by ApplySystemBars().
+    -->
     <style name="Theme.MovieRecap" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0614</item>
-        <item name="android:statusBarColor">#0B0614</item>
-        <item name="android:navigationBarColor">#0B0614</item>
+        <item name="android:windowBackground">@color/app_window_background</item>
     </style>
 </resources>
