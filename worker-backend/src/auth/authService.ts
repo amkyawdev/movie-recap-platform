@@ -70,33 +70,40 @@ export class AuthService {
     const expires = this.iso(new Date(this.now().getTime() + this.cfg.otpTtlSeconds * 1000));
     await this.store.createOneTimeCode({ userId: user?.id ?? null, purpose: 'auth', codeHash: hash, expiresAt: expires });
 
-    // Never leak whether the account exists: even unknown emails "receive" a code
-    // (delivery is only attempted for real accounts).
-    if (user) {
-      let delivered = false;
-      let deliveryErr: unknown = null;
-      try {
-        const res = await this.email.send({
-          to: this.normalize(emailRaw),
-          subject: 'Your Movie Recap verification code',
-          text: `Your one-time code is ${code}. It expires in ${Math.floor(this.cfg.otpTtlSeconds / 60)} minutes.`,
-          html: `<p>Your one-time code is <strong>${code}</strong>.</p>`,
-        });
-        delivered = res.delivered;
-      } catch (e) {
-        deliveryErr = e;
-      }
-      await this.audit.log({
-        event: 'otp_requested',
-        actorUserId: user.id,
-        subjectUserId: user.id,
-        metadata: { delivered, emailProvider: this.email.name, error: deliveryErr instanceof Error ? deliveryErr.message : undefined },
-        ip,
-        now: this.now(),
+    // Deliver the code to both existing and brand-new emails so first-time
+    // registration works. The generic response still does not reveal whether
+    // the account exists.
+    let delivered = false;
+    let deliveryErr: unknown = null;
+    try {
+      const res = await this.email.send({
+        to: this.normalize(emailRaw),
+        subject: 'Your Movie Recap verification code',
+        text: `Your one-time code is ${code}. It expires in ${Math.floor(this.cfg.otpTtlSeconds / 60)} minutes.`,
+        html: `<p>Your one-time code is <strong>${code}</strong>.</p>`,
       });
-    } else {
-      await this.audit.log({ event: 'otp_requested_unknown_email', actorType: 'system', metadata: { emailDomain: this.normalize(emailRaw).split('@')[1] }, ip, now: this.now() });
+      delivered = res.delivered;
+    } catch (e) {
+      deliveryErr = e;
     }
+    await this.audit.log(
+      user
+        ? {
+            event: 'otp_requested',
+            actorUserId: user.id,
+            subjectUserId: user.id,
+            metadata: { delivered, emailProvider: this.email.name, error: deliveryErr instanceof Error ? deliveryErr.message : undefined },
+            ip,
+            now: this.now(),
+          }
+        : {
+            event: 'otp_requested_new_email',
+            actorType: 'system',
+            metadata: { emailDomain: this.normalize(emailRaw).split('@')[1], delivered, error: deliveryErr instanceof Error ? deliveryErr.message : undefined },
+            ip,
+            now: this.now(),
+          },
+    );
 
     return { ok: true, message: 'If an account exists for this email, a verification code has been sent.' };
   }
