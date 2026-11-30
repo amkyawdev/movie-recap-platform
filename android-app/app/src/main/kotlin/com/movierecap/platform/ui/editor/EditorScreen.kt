@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -245,6 +246,8 @@ private fun EditorWorkScreen(
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return@runCatching
             edit { session.setSubtitles(SrtParser.parse(text).cues) }
             container.projectRepository.save(session.project)
+            // Close the sheet so the imported cues are visible in the preview.
+            showSubs = false
         }
     }
     val srtExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -262,6 +265,7 @@ private fun EditorWorkScreen(
         onRender = { onRender(session.project) },
         onSelectClip = { id -> selectedId = id; showClip = true },
         onImport = { mediaLauncher.launch(arrayOf("video/*", "audio/*", "image/*")) },
+        onImportSrt = { srtLauncher.launch(arrayOf("text/*", "application/x-subrip", "*/*")) },
         onCut = { selected?.let { s -> edit { session.splitClipAtHalf(s.id) } } },
         onSubtitles = { showSubs = true },
         onVoice = { voiceLauncher.launch(arrayOf("audio/*")) },
@@ -322,6 +326,7 @@ fun EditorWorkContent(
     onRender: () -> Unit,
     onSelectClip: (String) -> Unit,
     onImport: () -> Unit,
+    onImportSrt: () -> Unit,
     onCut: () -> Unit,
     onSubtitles: () -> Unit,
     onVoice: () -> Unit,
@@ -338,10 +343,14 @@ fun EditorWorkContent(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             EditorHeader(project, onBack = onBack, onRender = onRender)
 
+            val playedClips = project.clips.filter { it.enabled && it.kind == "video" }.sortedBy { it.startMs }
             val preview: @Composable (Modifier) -> Unit = { modifier ->
                 VideoSequencePreview(
-                    uris = project.clips.filter { it.enabled && it.kind == "video" }.sortedBy { it.startMs }.mapNotNull { it.uri },
+                    uris = playedClips.mapNotNull { it.uri },
                     modifier = modifier.clip(RoundedCornerShape(10.dp)),
+                    subtitles = project.subtitles,
+                    subtitleStyle = project.subtitleStyle,
+                    timelineStartMs = playedClips.minOfOrNull { it.startMs } ?: 0L,
                 )
             }
             val tools: @Composable (Modifier) -> Unit = { modifier ->
@@ -350,11 +359,19 @@ fun EditorWorkContent(
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     ClipTimeline(project, selectedId, onSelectClip)
+                    if (project.subtitles.isNotEmpty()) {
+                        Text(
+                            "${project.subtitles.size} subtitle cues shown in the preview",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     EditorToolbar(
                         hasSelection = selected != null,
                         canUndo = canUndo,
                         canRedo = canRedo,
                         onImport = onImport,
+                        onImportSrt = onImportSrt,
                         onCut = onCut,
                         onSubtitles = onSubtitles,
                         onVoice = onVoice,
@@ -436,6 +453,7 @@ private fun EditorToolbar(
     canUndo: Boolean,
     canRedo: Boolean,
     onImport: () -> Unit,
+    onImportSrt: () -> Unit,
     onCut: () -> Unit,
     onSubtitles: () -> Unit,
     onVoice: () -> Unit,
@@ -448,6 +466,7 @@ private fun EditorToolbar(
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         ToolButton("Import", onClick = onImport, icon = Icons.Filled.Add)
+        ToolButton("Import SRT", onClick = onImportSrt, icon = Icons.Filled.Upload)
         IconToolButton(Icons.Filled.ContentCut, "Split selected clip", onCut, enabled = hasSelection)
         IconToolButton(Icons.Filled.Subtitles, "Edit subtitles", onSubtitles)
         ToolButton("Voice", onClick = onVoice, icon = Icons.Filled.RecordVoiceOver)
@@ -702,7 +721,7 @@ private fun EditorWorkLightPreview() {
     MovieRecapTheme(darkTheme = false) {
         EditorWorkContent(
             project = sampleProject(), selectedId = "c1", canUndo = true, canRedo = false,
-            onBack = {}, onRender = {}, onSelectClip = {}, onImport = {}, onCut = {},
+            onBack = {}, onRender = {}, onSelectClip = {}, onImport = {}, onImportSrt = {}, onCut = {},
             onSubtitles = {}, onVoice = {}, onRatio = {}, onUndo = {}, onRedo = {},
         )
     }
@@ -714,7 +733,7 @@ private fun EditorWorkDarkLargeFontPreview() {
     MovieRecapTheme(darkTheme = true) {
         EditorWorkContent(
             project = sampleProject(), selectedId = null, canUndo = false, canRedo = false,
-            onBack = {}, onRender = {}, onSelectClip = {}, onImport = {}, onCut = {},
+            onBack = {}, onRender = {}, onSelectClip = {}, onImport = {}, onImportSrt = {}, onCut = {},
             onSubtitles = {}, onVoice = {}, onRatio = {}, onUndo = {}, onRedo = {},
         )
     }
@@ -726,7 +745,7 @@ private fun EditorLandscapePreview() {
     MovieRecapTheme(darkTheme = true) {
         EditorWorkContent(
             project = sampleProject(), selectedId = "c1", canUndo = true, canRedo = true,
-            onBack = {}, onRender = {}, onSelectClip = {}, onImport = {}, onCut = {},
+            onBack = {}, onRender = {}, onSelectClip = {}, onImport = {}, onImportSrt = {}, onCut = {},
             onSubtitles = {}, onVoice = {}, onRatio = {}, onUndo = {}, onRedo = {},
         )
     }
