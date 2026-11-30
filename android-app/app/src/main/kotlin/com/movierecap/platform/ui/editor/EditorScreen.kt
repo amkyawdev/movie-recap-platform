@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -229,11 +232,25 @@ private fun EditorWorkScreen(
                 Text("Render →")
             }
         }
-        VideoPreview(uri = previewUri, modifier = Modifier.clip(RoundedCornerShape(8.dp)))
+        VideoSequencePreview(
+            uris = session.project.clips.filter { it.enabled && it.kind == "video" }
+                .sortedBy { it.startMs }.mapNotNull { it.uri },
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)),
+        )
+        // Proportional visual timeline (widths by clip duration).
         if (session.project.clips.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(session.project.clips, key = { it.id }) { c ->
-                    AssistChip(onClick = { previewUri = c.uri }, label = { Text(c.name, maxLines = 1) })
+            Row(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(6.dp))) {
+                session.project.clips.forEach { c ->
+                    val color = when (c.kind) {
+                        "video" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        "image" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                    }
+                    Box(
+                        Modifier.weight(c.trimmedEndMs.coerceAtLeast(1L).toFloat()).fillMaxHeight()
+                            .padding(horizontal = 1.dp)
+                            .background(color),
+                    )
                 }
             }
         }

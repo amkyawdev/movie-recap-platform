@@ -22,6 +22,37 @@ import androidx.media3.ui.PlayerView
  * "stream editing" has an actual picture. Plays [uri] (a SAF content:// or
  * file:// URI the user imported). Releases the player on dispose.
  */
+/**
+ * Plays the whole EDITED sequence (clips in timeline order) so the preview is
+ * the actual composed result, not a single static clip.
+ */
+@Composable
+fun VideoSequencePreview(uris: List<String>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember { ExoPlayer.Builder(context).build() }
+    LaunchedEffect(uris) {
+        if (uris.isEmpty()) {
+            player.stop()
+            player.clearMediaItems()
+        } else {
+            player.setMediaItems(uris.map { MediaItem.fromUri(it) })
+            player.prepare()
+            player.playWhenReady = false
+        }
+    }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    Box(modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+        if (uris.isEmpty()) {
+            Text("Import video clips to preview the edit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+        } else {
+            AndroidView(
+                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 @Composable
 fun VideoPreview(uri: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
