@@ -1,5 +1,8 @@
 package com.movierecap.platform.ui.tts
 
+import android.content.Intent
+import android.net.Uri
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +36,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,29 +50,77 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.movierecap.platform.core.security.KeystorePrefs
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.editor.project.ProjectClip
-import com.movierecap.platform.editor.srt.SrtParser
+import com.movierecap.platform.tts.ScriptImporter
 import com.movierecap.platform.tts.TtsSettings
 import com.movierecap.platform.tts.TtsVoice
+import com.movierecap.platform.tts.VoiceCatalogProvider
 import com.movierecap.platform.ui.theme.MovieRecapTheme
 import com.movierecap.platform.ui.theme.Spacing
 import com.movierecap.platform.ui.theme.ToolButton
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** UI model for a provider selector chip. */
-data class TtsProviderOption(val id: String, val name: String, val enabled: Boolean)
+data class TtsProviderOption(val id: String, val name: String, val enabled: Boolean, val badge: String? = null)
+
+/** Everything the TTS screen renders. */
+data class TtsUiState(
+    val providers: List<TtsProviderOption> = emptyList(),
+    val providerId: String = "",
+    val providerName: String? = null,
+    val providerIsOffline: Boolean = false,
+    val hfConfigured: Boolean = false,
+    val hfSelected: Boolean = false,
+    val myanmarVoices: List<TtsVoice> = emptyList(),
+    val otherVoices: List<TtsVoice> = emptyList(),
+    val showOtherVoices: Boolean = false,
+    val voiceId: String? = null,
+    val text: String = "",
+    val speed: Float = 1f,
+    val pitch: Float = 1f,
+    val supportsSpeed: Boolean = false,
+    val supportsPitch: Boolean = false,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val message: String? = null,
+    val hasAudio: Boolean = false,
+    val audioBytes: Int = 0,
+    val playing: Boolean = false,
+    val projectCount: Int = 0,
+)
+
+/** Callbacks for the TTS screen; defaults make previews trivial. */
+data class TtsActions(
+    val onProviderChange: (String) -> Unit = {},
+    val onVoiceChange: (String) -> Unit = {},
+    val onToggleOtherVoices: () -> Unit = {},
+    val onTextChange: (String) -> Unit = {},
+    val onSpeedChange: (Float) -> Unit = {},
+    val onPitchChange: (Float) -> Unit = {},
+    val onImportFile: () -> Unit = {},
+    val onSynthesize: () -> Unit = {},
+    val onTogglePlay: () -> Unit = {},
+    val onSaveAudio: () -> Unit = {},
+    val onAddToProject: () -> Unit = {},
+    val onOpenTtsSettings: () -> Unit = {},
+)
 
 /**
- * Text-to-Speech generator. English UI with honest provider handling:
- * Myanmar speaker profiles are shown only when the selected provider actually
- * reports them (HuggingFace free MMS model, device voices for `my`, or the
- * configured ElevenLabs account); otherwise the UI says none are available.
+ * Text-to-Speech generator.
+ *
+ * Defaults to the on-device (offline) engine, because it is the only provider
+ * that works without network or a key. Cloud providers stay available but are
+ * honest about what they can do — see the HuggingFace note in the UI.
  */
 @Composable
 fun TtsScreen(
@@ -72,14 +130,10 @@ fun TtsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val mainProviderId = remember {
-        val hf = container.huggingFaceTtsProvider
-        val hfConfigured = container.keystorePrefs.has(KeystorePrefs.HF_TOKEN)
-        if (hfConfigured) hf.providerId else container.deviceTtsProvider.providerId
-    }
-
-    var providerId by rememberSaveable { mutableStateOf(mainProviderId) }
+    var providerId by rememberSaveable { mutableStateOf(container.deviceTtsProvider.providerId) }
     var voices by remember { mutableStateOf<List<TtsVoice>>(emptyList()) }
+    var catalog by remember { mutableStateOf<List<TtsVoice>>(emptyList()) }
+    var showOtherVoices by rememberSaveable { mutableStateOf(false) }
     var voiceId by rememberSaveable { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     var speed by rememberSaveable { mutableFloatStateOf(1f) }
@@ -93,31 +147,62 @@ fun TtsScreen(
 
     val provider = remember(providerId) {
         listOf(
-            container.huggingFaceTtsProvider,
             container.deviceTtsProvider,
+            container.huggingFaceTtsProvider,
             container.elevenLabsTtsProvider,
         ).firstOrNull { it.providerId == providerId }
     }
 
-    // Load voices whenever the provider (or token/config) changes.
+    // Audio preview of the generated clip.
+    val player = remember { ExoPlayer.Builder(context).build() }
+    var playing by remember { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
+    }
+    LaunchedEffect(lastAudioFile) {
+        val file = lastAudioFile ?: return@LaunchedEffect
+        runCatching {
+            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            player.prepare()
+        }
+    }
+
+    // Reload voices on provider change; clear stale status first.
     LaunchedEffect(providerId) {
+        error = null
+        message = null
         lastAudioBytes = null
         lastAudioFile = null
         voiceId = null
         voices = emptyList()
-        if (provider != null) {
-            runCatching { provider.myanmarVoices() }
-                .onSuccess { voices = it; voiceId = it.firstOrNull()?.id }
-                .onFailure { error = it.message }
+        catalog = emptyList()
+        val p = provider ?: return@LaunchedEffect
+        runCatching { p.myanmarVoices() }
+            .onSuccess { voices = it; voiceId = it.firstOrNull()?.id }
+            .onFailure { error = it.message }
+        if (p is VoiceCatalogProvider) {
+            runCatching { p.voices() }.onSuccess { catalog = it }
         }
     }
 
-    val srtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
-                val t = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                if (t != null) text = SrtParser.parse(t).cues.joinToString("\n") { it.text }
-            }
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.onSuccess { raw ->
+                if (raw == null) {
+                    error = "Could not read that file."
+                } else {
+                    val imported = ScriptImporter.fromFileContent(raw)
+                    text = imported.text
+                    message = imported.message
+                    error = if (imported.text.isEmpty()) "The file was empty." else null
+                }
+            }.onFailure { error = "Could not read that file: ${it.message}" }
         }
     }
 
@@ -136,9 +221,9 @@ fun TtsScreen(
         if (providerNonNull == null) {
             error = "No TTS provider selected."
         } else if (text.isBlank()) {
-            error = "Type some text first."
+            error = "Type or import some text first."
         } else if (chosenVoice.isNullOrBlank()) {
-            error = providerNonNull.displayName + " reports no Myanmar voice. Check the provider config."
+            error = "Pick a speaker voice first."
         } else {
             busy = true
             error = null
@@ -164,94 +249,112 @@ fun TtsScreen(
     val providerOptions = remember {
         listOf(
             TtsProviderOption(
+                id = container.deviceTtsProvider.providerId,
+                name = container.deviceTtsProvider.displayName,
+                enabled = true,
+                badge = "offline",
+            ),
+            TtsProviderOption(
                 id = container.huggingFaceTtsProvider.providerId,
                 name = container.huggingFaceTtsProvider.displayName,
                 enabled = container.keystorePrefs.has(KeystorePrefs.HF_TOKEN),
+                badge = "unavailable",
             ),
-            TtsProviderOption(container.deviceTtsProvider.providerId, container.deviceTtsProvider.displayName, true),
             TtsProviderOption(
                 id = container.elevenLabsTtsProvider.providerId,
                 name = container.elevenLabsTtsProvider.displayName,
                 enabled = container.keystorePrefs.has(KeystorePrefs.ELEVENLABS_API_KEY),
+                badge = "cloud",
             ),
         )
     }
     val hfConfigured = remember { container.keystorePrefs.has(KeystorePrefs.HF_TOKEN) }
 
+    val openTtsSettings: () -> Unit = {
+        val intents = listOf(
+            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+            Intent("com.android.settings.TTS_SETTINGS"),
+        )
+        val opened = intents.any { intent ->
+            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        }
+        if (!opened) error = "Could not open the system text-to-speech settings."
+    }
+
+    val otherVoices = remember(voices, catalog) {
+        val myanmarIds = voices.map { it.id }.toSet()
+        catalog.filterNot { it.id in myanmarIds }
+    }
+
     TtsContent(
-        providers = providerOptions,
-        providerId = providerId,
-        providerName = provider?.displayName,
-        hfConfigured = hfConfigured,
-        voices = voices,
-        voiceId = voiceId,
-        text = text,
-        speed = speed,
-        pitch = pitch,
-        supportsSpeed = provider?.supportsSpeed == true,
-        supportsPitch = provider?.supportsPitch == true,
-        busy = busy,
-        error = error,
-        message = message,
-        hasAudio = lastAudioBytes != null,
-        projectCount = projects.size,
-        onProviderChange = { providerId = it },
-        onVoiceChange = { voiceId = it },
-        onTextChange = { text = it },
-        onSpeedChange = { speed = it },
-        onPitchChange = { pitch = it },
-        onImportSrt = { srtLauncher.launch(arrayOf("text/*", "application/x-subrip", "*/*")) },
-        onSynthesize = synthesize,
-        onSaveAudio = { saveLauncher.launch("tts_${System.currentTimeMillis()}.wav") },
-        onAddToProject = {
-            if (projects.isEmpty()) {
-                message = "No projects yet — create one in the Movie Editor first."
-            } else {
-                val target = projects.first()
-                val clip = ProjectClip(
-                    id = UUID.randomUUID().toString(),
-                    name = "TTS voice",
-                    kind = "voice",
-                    uri = lastAudioFile?.toURI()?.toString(),
-                )
-                container.projectRepository.load(target.id)?.let { loaded ->
-                    container.projectRepository.save(loaded.copy(clips = loaded.clips + clip))
-                    message = "Added voice to '${target.name}'"
+        state = TtsUiState(
+            providers = providerOptions,
+            providerId = providerId,
+            providerName = provider?.displayName,
+            providerIsOffline = providerId == container.deviceTtsProvider.providerId,
+            hfConfigured = hfConfigured,
+            hfSelected = providerId == container.huggingFaceTtsProvider.providerId,
+            myanmarVoices = voices,
+            otherVoices = otherVoices,
+            showOtherVoices = showOtherVoices,
+            voiceId = voiceId,
+            text = text,
+            speed = speed,
+            pitch = pitch,
+            supportsSpeed = provider?.supportsSpeed == true,
+            supportsPitch = provider?.supportsPitch == true,
+            busy = busy,
+            error = error,
+            message = message,
+            hasAudio = lastAudioBytes != null,
+            audioBytes = lastAudioBytes?.size ?: 0,
+            playing = playing,
+            projectCount = projects.size,
+        ),
+        actions = TtsActions(
+            onProviderChange = { providerId = it },
+            onVoiceChange = { voiceId = it },
+            onToggleOtherVoices = { showOtherVoices = !showOtherVoices },
+            onTextChange = { text = it },
+            onSpeedChange = { speed = it },
+            onPitchChange = { pitch = it },
+            onImportFile = { importLauncher.launch(arrayOf("text/*", "application/x-subrip", "*/*")) },
+            onSynthesize = synthesize,
+            onTogglePlay = {
+                if (playing) {
+                    player.pause()
+                } else {
+                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                    player.play()
                 }
-            }
-        },
+            },
+            onSaveAudio = { saveLauncher.launch("tts_${System.currentTimeMillis()}.wav") },
+            onAddToProject = {
+                if (projects.isEmpty()) {
+                    message = "No projects yet — create one in the Movie Editor first."
+                } else {
+                    val target = projects.first()
+                    val clip = ProjectClip(
+                        id = UUID.randomUUID().toString(),
+                        name = "TTS voice",
+                        kind = "voice",
+                        uri = lastAudioFile?.toURI()?.toString(),
+                    )
+                    container.projectRepository.load(target.id)?.let { loaded ->
+                        container.projectRepository.save(loaded.copy(clips = loaded.clips + clip))
+                        projects = container.projectRepository.list()
+                        message = "Added voice to '${target.name}'"
+                    }
+                }
+            },
+            onOpenTtsSettings = openTtsSettings,
+        ),
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TtsContent(
-    providers: List<TtsProviderOption>,
-    providerId: String,
-    providerName: String?,
-    hfConfigured: Boolean,
-    voices: List<TtsVoice>,
-    voiceId: String?,
-    text: String,
-    speed: Float,
-    pitch: Float,
-    supportsSpeed: Boolean,
-    supportsPitch: Boolean,
-    busy: Boolean,
-    error: String?,
-    message: String?,
-    hasAudio: Boolean,
-    projectCount: Int,
-    onProviderChange: (String) -> Unit,
-    onVoiceChange: (String) -> Unit,
-    onTextChange: (String) -> Unit,
-    onSpeedChange: (Float) -> Unit,
-    onPitchChange: (Float) -> Unit,
-    onImportSrt: () -> Unit,
-    onSynthesize: () -> Unit,
-    onSaveAudio: () -> Unit,
-    onAddToProject: () -> Unit,
-) {
+fun TtsContent(state: TtsUiState, actions: TtsActions) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
@@ -263,81 +366,141 @@ fun TtsContent(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                providers.forEach { p ->
+                state.providers.forEach { p ->
                     FilterChip(
-                        selected = providerId == p.id,
-                        onClick = { if (p.enabled) onProviderChange(p.id) },
+                        selected = state.providerId == p.id,
+                        onClick = { if (p.enabled) actions.onProviderChange(p.id) },
                         enabled = p.enabled,
-                        label = { Text(if (p.enabled) p.name else "${p.name} (needs key)") },
+                        label = {
+                            Text(
+                                buildString {
+                                    append(p.name)
+                                    if (!p.enabled) append(" (needs key)")
+                                    if (p.badge != null) append(" · ${p.badge}")
+                                },
+                            )
+                        },
                     )
                 }
             }
         }
 
-        if (!hfConfigured) {
+        if (state.hfSelected) {
             item {
-                Text(
-                    "Hugging Face free TTS needs a token → Settings → Hugging Face. Set it to use facebook/mms-tts-mya (free Burmese TTS).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-        }
-
-        item { Text("Myanmar speaker profiles", style = MaterialTheme.typography.titleSmall) }
-
-        if (voices.isEmpty()) {
-            item {
-                Text(
-                    "No Myanmar voices from " + (providerName ?: "provider") +
-                        ". This provider/account has no Burmese voice configured.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        } else {
-            items(voices, key = { it.id }) { voice ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = voiceId == voice.id, onClick = { onVoiceChange(voice.id) })
-                        Column(Modifier.weight(1f).padding(start = Spacing.xs)) {
-                            Text(voice.name, style = MaterialTheme.typography.bodyLarge)
-                            Text("id: ${voice.id}", style = MaterialTheme.typography.labelSmall)
-                        }
+                Card {
+                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text("HuggingFace free TTS is currently unavailable", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "HuggingFace's serverless Inference API now rejects every text-to-speech model (checked 2026-11-30: \"Model not supported by provider hf-inference\"), including facebook/mms-tts-mya. Requests will fail until they re-enable TTS. Use On-device (offline) or ElevenLabs.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
         }
 
-        if (supportsSpeed || supportsPitch) {
+        if (state.providerIsOffline && state.myanmarVoices.isEmpty()) {
+            item {
+                Card {
+                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text("No Burmese voice installed on this device", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "The offline engine can only speak Burmese if a Burmese voice pack is installed. Install one, then come back — everything stays on-device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ToolButton("Install voice / open TTS settings", onClick = actions.onOpenTtsSettings)
+                    }
+                }
+            }
+        }
+
+        item { Text("Speaker voice", style = MaterialTheme.typography.titleSmall) }
+
+        if (state.myanmarVoices.isEmpty() && state.otherVoices.isEmpty()) {
+            item {
+                Text(
+                    "No voices available from " + (state.providerName ?: "this provider") + ".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+
+        items(state.myanmarVoices, key = { it.id }) { voice ->
+            VoiceRow(
+                voice = voice,
+                selected = state.voiceId == voice.id,
+                subtitle = voice.labels["locale"] ?: voice.id,
+                onSelect = { actions.onVoiceChange(voice.id) },
+            )
+        }
+
+        if (state.otherVoices.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "Other installed voices (${state.otherVoices.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    ToolButton(
+                        label = if (state.showOtherVoices) "Hide" else "Show",
+                        onClick = actions.onToggleOtherVoices,
+                    )
+                }
+            }
+            if (state.showOtherVoices) {
+                item {
+                    Text(
+                        "These voices are not Burmese and will mispronounce Myanmar text.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+                items(state.otherVoices, key = { it.id }) { voice ->
+                    VoiceRow(
+                        voice = voice,
+                        selected = state.voiceId == voice.id,
+                        subtitle = voice.labels["locale"] ?: voice.id,
+                        onSelect = { actions.onVoiceChange(voice.id) },
+                    )
+                }
+            }
+        }
+
+        if (state.supportsSpeed || state.supportsPitch) {
             item {
                 Text("Voice settings", style = MaterialTheme.typography.titleSmall)
-                if (supportsSpeed) {
-                    Text("Speed ${"%.2f".format(speed)}", style = MaterialTheme.typography.labelMedium)
-                    Slider(value = speed, onValueChange = onSpeedChange, valueRange = 0.5f..2f)
+                if (state.supportsSpeed) {
+                    Text("Speed ${"%.2f".format(Locale.US, state.speed)}", style = MaterialTheme.typography.labelMedium)
+                    Slider(value = state.speed, onValueChange = actions.onSpeedChange, valueRange = 0.5f..2f)
                 }
-                if (supportsPitch) {
-                    Text("Pitch ${"%.2f".format(pitch)}", style = MaterialTheme.typography.labelMedium)
-                    Slider(value = pitch, onValueChange = onPitchChange, valueRange = 0.5f..2f)
+                if (state.supportsPitch) {
+                    Text("Pitch ${"%.2f".format(Locale.US, state.pitch)}", style = MaterialTheme.typography.labelMedium)
+                    Slider(value = state.pitch, onValueChange = actions.onPitchChange, valueRange = 0.5f..2f)
                 }
             }
         }
 
         item {
-            OutlinedButton(onClick = onImportSrt, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("Import SRT (loads cue texts below)")
+            OutlinedButton(
+                onClick = actions.onImportFile,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("  Import SRT or TXT")
             }
         }
 
         item {
             OutlinedTextField(
-                value = text,
-                onValueChange = onTextChange,
+                value = state.text,
+                onValueChange = actions.onTextChange,
                 label = { Text("Text to speak") },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
             )
@@ -349,75 +512,119 @@ fun TtsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
-                    onClick = onSynthesize,
-                    enabled = !busy,
+                    onClick = actions.onSynthesize,
+                    enabled = !state.busy,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    if (busy) {
+                    if (state.busy) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         Text("Generate")
                     }
                 }
-                if (hasAudio) {
-                    ToolButton("Save audio…", onClick = onSaveAudio)
+                if (state.hasAudio) {
+                    IconButton(onClick = actions.onTogglePlay) {
+                        Icon(
+                            imageVector = if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (state.playing) "Pause generated audio" else "Play generated audio",
+                        )
+                    }
+                    Text(
+                        "${state.audioBytes / 1024} KB",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
         }
 
-        if (hasAudio) {
+        if (state.hasAudio) {
             item {
-                ToolButton(
-                    label = if (projectCount > 0) "Add to most recent project" else "Add to project",
-                    onClick = onAddToProject,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    ToolButton("Save audio…", onClick = actions.onSaveAudio)
+                    ToolButton(
+                        label = if (state.projectCount > 0) "Add to latest project" else "Add to project",
+                        onClick = actions.onAddToProject,
+                    )
+                }
             }
         }
 
-        if (error != null) {
-            item { Text(error, color = MaterialTheme.colorScheme.error) }
+        if (state.error != null) {
+            item { Text(state.error, color = MaterialTheme.colorScheme.error) }
         }
-        if (message != null) {
-            item { Text(message, style = MaterialTheme.typography.bodySmall) }
+        if (state.message != null) {
+            item { Text(state.message, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
 
-@Preview(name = "TTS 360x640 light", widthDp = 360, heightDp = 640, showBackground = true)
 @Composable
-private fun TtsLightPreview() {
+private fun VoiceRow(voice: TtsVoice, selected: Boolean, subtitle: String, onSelect: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = onSelect)
+            Column(Modifier.weight(1f).padding(start = Spacing.xs)) {
+                Text(voice.name, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Preview(name = "TTS offline 360x640 light", widthDp = 360, heightDp = 640, showBackground = true)
+@Composable
+private fun TtsOfflineLightPreview() {
     MovieRecapTheme(darkTheme = false) {
         TtsContent(
-            providers = listOf(
-                TtsProviderOption("hf", "Hugging Face", true),
-                TtsProviderOption("device", "Device voices", true),
-                TtsProviderOption("el", "ElevenLabs", false),
+            state = TtsUiState(
+                providers = listOf(
+                    TtsProviderOption("device", "On-device (offline)", true, "offline"),
+                    TtsProviderOption("huggingface", "HuggingFace (free TTS)", false, "unavailable"),
+                    TtsProviderOption("elevenlabs", "ElevenLabs (cloud)", false, "cloud"),
+                ),
+                providerId = "device",
+                providerName = "On-device (offline)",
+                providerIsOffline = true,
+                myanmarVoices = listOf(
+                    TtsVoice("my-mm-x", "Myanmar · high", mapOf("locale" to "my-MM")),
+                ),
+                otherVoices = listOf(TtsVoice("en-us-x", "English (United States) · normal", mapOf("locale" to "en-US"))),
+                voiceId = "my-mm-x",
+                text = "မင်္ဂလာပါ",
+                supportsSpeed = true,
+                supportsPitch = true,
+                hasAudio = true,
+                audioBytes = 48_000,
+                projectCount = 1,
+                message = "Loaded 4 subtitle cues",
             ),
-            providerId = "device", providerName = "Device voices", hfConfigured = true,
-            voices = listOf(TtsVoice("my-mm-1", "Myanmar (Female)")),
-            voiceId = "my-mm-1", text = "မင်္ဂလာပါ", speed = 1f, pitch = 1f,
-            supportsSpeed = true, supportsPitch = true, busy = false, error = null,
-            message = null, hasAudio = true, projectCount = 1,
-            onProviderChange = {}, onVoiceChange = {}, onTextChange = {}, onSpeedChange = {},
-            onPitchChange = {}, onImportSrt = {}, onSynthesize = {}, onSaveAudio = {}, onAddToProject = {},
+            actions = TtsActions(),
         )
     }
 }
 
-@Preview(name = "TTS 411x891 dark fontScale 1.5", widthDp = 411, heightDp = 891, fontScale = 1.5f, showBackground = true)
+@Preview(name = "TTS no voice 411x891 dark fontScale 1.5", widthDp = 411, heightDp = 891, fontScale = 1.5f, showBackground = true)
 @Composable
-private fun TtsDarkLargeFontPreview() {
+private fun TtsNoVoiceDarkPreview() {
     MovieRecapTheme(darkTheme = true) {
         TtsContent(
-            providers = listOf(TtsProviderOption("hf", "Hugging Face", false)),
-            providerId = "hf", providerName = "Hugging Face", hfConfigured = false,
-            voices = emptyList(), voiceId = null, text = "", speed = 1f, pitch = 1f,
-            supportsSpeed = false, supportsPitch = false, busy = false,
-            error = "Hugging Face reports no Myanmar voice. Check the provider config.",
-            message = null, hasAudio = false, projectCount = 0,
-            onProviderChange = {}, onVoiceChange = {}, onTextChange = {}, onSpeedChange = {},
-            onPitchChange = {}, onImportSrt = {}, onSynthesize = {}, onSaveAudio = {}, onAddToProject = {},
+            state = TtsUiState(
+                providers = listOf(TtsProviderOption("device", "On-device (offline)", true, "offline")),
+                providerId = "device",
+                providerName = "On-device (offline)",
+                providerIsOffline = true,
+                hfConfigured = true,
+                myanmarVoices = emptyList(),
+                otherVoices = listOf(TtsVoice("en-gb-x", "English (United Kingdom) · normal", mapOf("locale" to "en-GB"))),
+                text = "",
+                supportsSpeed = true,
+                supportsPitch = true,
+                error = "Pick a speaker voice first.",
+            ),
+            actions = TtsActions(),
         )
     }
 }

@@ -61,13 +61,30 @@ class HuggingFaceTtsProvider(
                 if (!res.isSuccessful) {
                     val body = res.body?.string().orEmpty()
                     val detail = runCatching { parseError(body) }.getOrNull()
-                    throw TtsException(
-                        detail?.takeIf { it.isNotEmpty() } ?: "HuggingFace inference failed (HTTP ${res.code})",
-                    )
+                    throw TtsException(friendlyError(res.code, detail))
                 }
                 res.body?.bytes() ?: throw TtsException("Empty synthesis response")
             }
         }
+
+    /**
+     * HuggingFace's serverless Inference API currently rejects every
+     * text-to-speech model ("Model not supported by provider hf-inference",
+     * verified 2026-11-30), so that specific answer is translated into an
+     * actionable message instead of a raw HTTP error.
+     */
+    private fun friendlyError(code: Int, detail: String?): String {
+        val unsupported = detail != null && (
+            detail.contains("not supported by provider", ignoreCase = true) ||
+                detail.contains("not supported", ignoreCase = true)
+            )
+        return when {
+            unsupported -> "HuggingFace's free Inference API no longer serves text-to-speech models. Use On-device (offline) TTS or ElevenLabs."
+            code == 401 || code == 403 -> "HuggingFace rejected the token (HTTP $code). Check it in Settings → Hugging Face."
+            detail != null && detail.isNotEmpty() -> detail
+            else -> "HuggingFace inference failed (HTTP $code)"
+        }
+    }
 
     private fun parseError(body: String): String? {
         if (body.isBlank()) return null
@@ -80,7 +97,9 @@ class HuggingFaceTtsProvider(
     private fun jsonString(s: String): String = kotlinx.serialization.json.JsonPrimitive(s).toString()
 
     private companion object {
-        const val API_ROOT = "https://api-inference.huggingface.co"
+        // The legacy api-inference.huggingface.co host no longer resolves; the
+        // router is the current serverless entry point.
+        const val API_ROOT = "https://router.huggingface.co/hf-inference/models"
     }
 }
 

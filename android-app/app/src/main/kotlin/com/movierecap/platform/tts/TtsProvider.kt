@@ -47,6 +47,15 @@ interface TtsProvider {
 
 class TtsException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/**
+ * Optional capability for providers that can enumerate their whole voice list,
+ * not just the Burmese subset. Used by the on-device provider so the UI can
+ * still offer a narrator choice when the device has no Burmese voice installed.
+ */
+interface VoiceCatalogProvider {
+    suspend fun voices(): List<TtsVoice>
+}
+
 /** Pure helpers for recognising Myanmar/Burmese voice tags — no fabricated data. */
 object MyanmarVoices {
     // Provider label tags that denote the Burmese language. Keys and values are
