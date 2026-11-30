@@ -3,6 +3,8 @@ package com.movierecap.platform.core.network
 import com.movierecap.platform.BuildConfig
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -90,7 +92,8 @@ class BackendClient(
         val builder = Request.Builder().url(url).method(method, bodyJson?.toRequestBody(JSON_MEDIA))
         accessToken?.let { builder.header("Authorization", "Bearer $it") }
         headers.forEach { (k, v) -> builder.header(k, v) }
-        val response = client.newCall(builder.build()).execute()
+        // OkHttp's execute() is blocking; never let it run on the main thread.
+        val response = withContext(Dispatchers.IO) { client.newCall(builder.build()).execute() }
         if (response.code == 401 && retry) {
             response.close()
             if (refreshHook()) {
