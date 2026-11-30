@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
+import com.movierecap.platform.R
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.ui.editor.EditorScreen
 import com.movierecap.platform.ui.render.RenderScreen
@@ -54,7 +57,7 @@ fun MainShell(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(tabs[tab].title, style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(tabs[tab].titleRes), style = MaterialTheme.typography.titleLarge) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -68,7 +71,7 @@ fun MainShell(
                         selected = tab == index,
                         onClick = { tab = index },
                         icon = { Icon(item.icon, contentDescription = null) },
-                        label = { Text(item.title) },
+                        label = { Text(stringResource(item.titleRes)) },
                     )
                 }
             }
@@ -90,9 +93,9 @@ fun MainShell(
     }
 }
 
-private enum class MainTab(val title: String, val icon: ImageVector) {
-    EDIT("Edit", Icons.Filled.Movie),
-    TTS("TTS", Icons.Filled.RecordVoiceOver),
-    RENDER("Render", Icons.Filled.VideoLibrary),
-    SETTINGS("Settings", Icons.Filled.Settings),
+private enum class MainTab(@StringRes val titleRes: Int, val icon: ImageVector) {
+    EDIT(R.string.nav_edit, Icons.Filled.Movie),
+    TTS(R.string.nav_tts, Icons.Filled.RecordVoiceOver),
+    RENDER(R.string.nav_render, Icons.Filled.VideoLibrary),
+    SETTINGS(R.string.nav_settings, Icons.Filled.Settings),
 }

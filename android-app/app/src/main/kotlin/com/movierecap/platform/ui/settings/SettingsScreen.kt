@@ -21,10 +21,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import com.movierecap.platform.BuildConfig
+import com.movierecap.platform.R
 import com.movierecap.platform.core.security.KeystorePrefs
 import com.movierecap.platform.core.settings.ThemeMode
 import com.movierecap.platform.di.AppContainer
@@ -203,8 +205,12 @@ fun SettingsContent(
                     ) { Text(name) }
                 }
             }
+            // TODO(i18n): move the remaining screen copy into res/values/strings.xml
+            // + values-my. Navigation and shared action labels are already
+            // localised; the long help/security paragraphs still need a native
+            // Burmese review before they are extracted.
             Text(
-                "UI translation is rolling out; this preference persists now.",
+                "Navigation and action labels switch language now; the rest of the copy is being translated.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -279,8 +285,8 @@ private fun SecretFieldCard(field: SecretFieldState) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            ToolButton("Save", onClick = field.onSave, enabled = field.value.isNotBlank(), primary = true)
-            ToolButton("Clear", onClick = field.onClear, enabled = field.isSet)
+            ToolButton(stringResource(R.string.action_save), onClick = field.onSave, enabled = field.value.isNotBlank(), primary = true)
+            ToolButton(stringResource(R.string.action_clear), onClick = field.onClear, enabled = field.isSet)
         }
         Text(field.help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
     }

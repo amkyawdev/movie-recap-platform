@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Movie Recap</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_edit">တည်းဖြတ်</string>
+    <string name="nav_tts">အသံ</string>
+    <string name="nav_render">ထုတ်ယူ</string>
+    <string name="nav_settings">ဆက်တင်</string>
+
+    <!-- Shared actions -->
+    <string name="action_back">နောက်သို့</string>
+    <string name="action_done">ပြီးပါပြီ</string>
+    <string name="action_save">သိမ်းမည်</string>
+    <string name="action_clear">ရှင်းမည်</string>
+    <string name="action_cancel">ပယ်ဖျက်</string>
+    <string name="action_delete">ဖျက်မည်</string>
+    <string name="action_share">မျှဝေမည်</string>
+    <string name="action_render">ထုတ်ယူမည်</string>
+    <string name="action_undo">နောက်ပြန်</string>
+    <string name="action_redo">ရှေ့သို့</string>
+
+    <!-- Editor -->
+    <string name="editor_subtitle_shift_timing">အချိန်ရွှေ့ရန်</string>
+    <string name="editor_no_projects">ပရောဂျက် မရှိသေးပါ။ New project ကို နှိပ်ပါ။</string>
+</resources>

@@ -56,6 +56,13 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+    // The in-app language switch resolves resources at runtime; language splits
+    // would remove the non-installed locale from the bundle.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
 }
 
 dependencies {

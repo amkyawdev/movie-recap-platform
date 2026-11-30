@@ -34,9 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.movierecap.platform.R
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.editor.project.MediaProject
 import com.movierecap.platform.render.RenderPhase
@@ -179,7 +181,7 @@ fun RenderContent(
                     primary = true,
                 )
                 if (state.isActive) {
-                    ToolButton("Cancel", onClick = onCancel)
+                    ToolButton(stringResource(R.string.action_cancel), onClick = onCancel)
                 }
             }
         }
@@ -196,7 +198,7 @@ fun RenderContent(
         if (state.phase == RenderPhase.COMPLETED && state.outputPath != null) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    ToolButton("Share", onClick = { onShare(state.outputPath) }, icon = Icons.Filled.Share)
+                    ToolButton(stringResource(R.string.action_share), onClick = { onShare(state.outputPath) }, icon = Icons.Filled.Share)
                 }
             }
         }
@@ -313,7 +315,7 @@ private fun HistoryRow(record: RenderRecord, onDelete: () -> Unit) {
                 )
             }
             ToolButton(
-                label = "Delete",
+                label = stringResource(R.string.action_delete),
                 onClick = onDelete,
                 icon = Icons.Filled.Delete,
             )

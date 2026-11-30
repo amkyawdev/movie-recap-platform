@@ -59,9 +59,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.movierecap.platform.R
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.editor.project.EditSession
 import com.movierecap.platform.editor.project.MediaProject
@@ -167,7 +169,7 @@ private fun ProjectListScreen(
             if (projects.isEmpty()) {
                 item {
                     Text(
-                        "No projects yet. Tap New project.",
+                        stringResource(R.string.editor_no_projects),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -395,7 +397,7 @@ private fun EditorHeader(project: MediaProject, onBack: () -> Unit, onRender: ()
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        ToolButton("Render", onClick = onRender, primary = true, enabled = project.hasVisibleVideo)
+        ToolButton(stringResource(R.string.action_render), onClick = onRender, primary = true, enabled = project.hasVisibleVideo)
     }
 }
 
@@ -450,8 +452,8 @@ private fun EditorToolbar(
         IconToolButton(Icons.Filled.Subtitles, "Edit subtitles", onSubtitles)
         ToolButton("Voice", onClick = onVoice, icon = Icons.Filled.RecordVoiceOver)
         IconToolButton(Icons.Filled.AspectRatio, "Aspect ratio and resolution", onRatio)
-        IconToolButton(Icons.AutoMirrored.Filled.Undo, "Undo", onUndo, enabled = canUndo)
-        IconToolButton(Icons.AutoMirrored.Filled.Redo, "Redo", onRedo, enabled = canRedo)
+        IconToolButton(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.action_undo), onUndo, enabled = canUndo)
+        IconToolButton(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.action_redo), onRedo, enabled = canRedo)
     }
 }
 
@@ -525,7 +527,7 @@ fun ClipToolsContent(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ToolButton("Split", onClick = onSplit, icon = Icons.Filled.ContentCut)
             ToolButton("Delete clip", onClick = onDelete, icon = Icons.Filled.Delete)
-            ToolButton("Done", onClick = onClose, primary = true)
+            ToolButton(stringResource(R.string.action_done), onClick = onClose, primary = true)
         }
     }
 }
@@ -591,7 +593,7 @@ fun SubtitleEditorContent(
             ToolButton("Add cue", onClick = onAdd, icon = Icons.Filled.Add)
             ToolButton("Import SRT", onClick = onImport)
             ToolButton("Export SRT", onClick = onExport)
-            ToolButton("Done", onClick = onClose, primary = true)
+            ToolButton(stringResource(R.string.action_done), onClick = onClose, primary = true)
         }
 
         if (project.subtitles.isEmpty()) {
