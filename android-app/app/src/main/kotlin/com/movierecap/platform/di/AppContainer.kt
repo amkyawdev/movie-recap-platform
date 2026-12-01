@@ -33,6 +33,7 @@ import com.movierecap.platform.tts.DeviceTtsProvider
 import com.movierecap.platform.tts.GeminiTtsProvider
 import com.movierecap.platform.tts.ElevenLabsTtsProvider
 import com.movierecap.platform.tts.HuggingFaceTtsProvider
+import com.movierecap.platform.tts.nara.NaraTtsProvider
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +129,10 @@ class AppContainer(context: Context) {
     val elevenLabsTtsProvider = ElevenLabsTtsProvider {
         keystorePrefs.get(KeystorePrefs.ELEVENLABS_API_KEY)
     }
+    // Offline Burmese TTS (Nara Mini v1, Apache-2.0). The TTS screen uses this
+    // provider only; the cloud providers below are kept for future use.
+    val naraTtsProvider by lazy { NaraTtsProvider(appContext) }
+
     val geminiTtsProvider = GeminiTtsProvider {
         keystorePrefs.get(KeystorePrefs.GEMINI_API_KEY)
     }
