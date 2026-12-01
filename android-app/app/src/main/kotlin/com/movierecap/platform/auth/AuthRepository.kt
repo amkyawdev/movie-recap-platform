@@ -151,5 +151,15 @@ class AuthRepository(
     }
 
     /** Whether a valid session is present locally (access token non-null). */
-    suspend fun hasSession(): Boolean = client.accessToken != null
+    /**
+     * Cold-start session check. Reads the *persisted* tokens (the in-memory
+     * access token is not restored yet when this runs) and seeds the client, so
+     * a signed-in user is not asked to log in again after relaunching the app.
+     */
+    suspend fun hasSession(): Boolean {
+        val stored = runCatching { tokenStore.tokens.first() }.getOrNull() ?: return false
+        if (stored.refreshToken.isNullOrBlank()) return false
+        if (client.accessToken == null) client.setAccessToken(stored.accessToken)
+        return true
+    }
 }
