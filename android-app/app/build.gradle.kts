@@ -9,8 +9,8 @@ plugins {
 
 val backendBaseUrl = (project.findProperty("BACKEND_BASE_URL") as String?) ?: "https://REPLACE-WORKER.example.com"
 val bgImageUrl = (project.findProperty("BG_IMAGE_URL") as String?) ?: ""
-val appVersionName = "1.0.20"
-val appVersionCode = 30
+val appVersionName = "1.0.21"
+val appVersionCode = 31
 
 // Release signing material lives in local.properties (gitignored) or env vars so
 // no key or password is ever committed. Without it the release build stays

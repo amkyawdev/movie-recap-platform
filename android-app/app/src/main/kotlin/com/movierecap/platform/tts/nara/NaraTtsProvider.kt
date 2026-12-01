@@ -33,6 +33,8 @@ class NaraTtsProvider(
 
     fun isDownloaded(voiceId: String): Boolean = store.isReady(voiceId)
 
+    fun isBundled(voiceId: String): Boolean = store.isBundled(voiceId)
+
     suspend fun download(voiceId: String, onProgress: (Float) -> Unit): Boolean =
         store.ensureDownloaded(voiceId, onProgress)
 
