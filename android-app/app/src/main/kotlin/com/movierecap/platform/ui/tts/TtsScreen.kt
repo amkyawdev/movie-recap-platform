@@ -226,6 +226,17 @@ fun TtsScreen(
         }
     }
 
+    var m4aToSave by remember { mutableStateOf<File?>(null) }
+    val m4aLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4")) { uri ->
+        val src = m4aToSave
+        if (uri != null && src != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+                message = "Saved ${src.name}"
+            }.onFailure { error = it.message }
+        }
+        m4aToSave = null
+    }
     val generate: () -> Unit = {
         if (!busy) {
             busy = true
@@ -395,6 +406,20 @@ fun TtsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         ToolButton("Download WAV", onClick = { downloadLauncher.launch(File(current.file).name) })
+                        ToolButton("M4A", onClick = {
+                            busy = true
+                            error = null
+                            scope.launch {
+                                runCatching { com.movierecap.platform.tts.TtsTranscoder.toM4a(context, File(current.file)) }
+                                    .onSuccess { m4a ->
+                                        m4aToSave = m4a
+                                        m4aLauncher.launch(m4a.name)
+                                        message = "M4A ready (${m4a.length() / 1024} KB)"
+                                    }
+                                    .onFailure { error = "M4A export failed: ${it.message}" }
+                                busy = false
+                            }
+                        })
                         ToolButton("Share", onClick = { shareTake(context, current) })
                         ToolButton("Copy path", onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
