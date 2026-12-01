@@ -1,6 +1,8 @@
 package com.movierecap.platform.ui.locale
 
 import android.content.res.Configuration
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -21,6 +23,11 @@ import java.util.Locale
 @Composable
 fun ProvideAppLocale(localeTag: String, content: @Composable () -> Unit) {
     val context = LocalContext.current
+    // LocalActivityResultRegistryOwner resolves from LocalContext (the Activity).
+    // Replacing LocalContext with a localised wrapper would hide it and make
+    // rememberLauncherForActivityResult throw, so it is captured here and
+    // re-provided unchanged.
+    val activityResultRegistryOwner = LocalActivityResultRegistryOwner.current
     if (localeTag.isBlank()) {
         content()
         return
@@ -37,10 +44,18 @@ fun ProvideAppLocale(localeTag: String, content: @Composable () -> Unit) {
             }
         }.getOrDefault(context)
     }
-    CompositionLocalProvider(
-        LocalContext provides localized,
-        LocalConfiguration provides localized.resources.configuration,
-    ) {
-        content()
+    if (activityResultRegistryOwner != null) {
+        CompositionLocalProvider(
+            LocalContext provides localized,
+            LocalConfiguration provides localized.resources.configuration,
+            LocalActivityResultRegistryOwner provides activityResultRegistryOwner,
+            content = content,
+        )
+    } else {
+        CompositionLocalProvider(
+            LocalContext provides localized,
+            LocalConfiguration provides localized.resources.configuration,
+            content = content,
+        )
     }
 }
