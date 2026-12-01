@@ -101,7 +101,7 @@ class RenderController(
                     throw IllegalStateException("This project has no video clips to render.")
                 }
                 val transformer = pipeline.buildTransformer(context)
-                val composition = pipeline.buildComposition(timeline, project.height)
+                val composition = pipeline.buildComposition(timeline, safeTargetHeight(project))
                 stateMachine.running()
 
                 val holder = ProgressHolder()
@@ -113,16 +113,34 @@ class RenderController(
                     }
                 }
 
-                pipeline.export(transformer, composition, outputPath)
+                try {
+                    pipeline.export(transformer, composition, outputPath)
+                } catch (burnIn: Exception) {
+                    // The GPU subtitle burn-in is not available on every device.
+                    // Retry once without it so the user still gets an MP4 (the
+                    // project's SRT can be exported separately).
+                    if (timeline.subtitles.isEmpty()) throw burnIn
+                    poller.cancel()
+                    val retryTransformer = pipeline.buildTransformer(context)
+                    val retryComposition = pipeline.buildComposition(
+                        timeline,
+                        safeTargetHeight(project),
+                        burnSubtitles = false,
+                    )
+                    pipeline.export(retryTransformer, retryComposition, outputPath)
+                }
                 poller.cancel()
                 stateMachine.complete(outputPath)
                 // Publish into the phone's Movies/MovieRenderStudio (Gallery) so
                 // the rendered MP4 is visible in storage, not just app-private.
-                val saved = MediaStoreSaver.saveVideo(
-                    context,
-                    File(outputPath),
-                    "MovieRender_${System.currentTimeMillis()}.mp4",
-                )
+                // A publishing failure must NOT mark a successful render failed.
+                val saved = runCatching {
+                    MediaStoreSaver.saveVideo(
+                        context,
+                        File(outputPath),
+                        "MovieRender_${System.currentTimeMillis()}.mp4",
+                    )
+                }.getOrNull()
                 addRecord(project, "COMPLETED", started, outputUri = (saved ?: Uri.fromFile(File(outputPath))).toString())
             } catch (ce: CancellationException) {
                 stateMachine.cancel()
@@ -134,6 +152,13 @@ class RenderController(
             }
         }
         return activeJob!!
+    }
+
+    /** Keeps the export resolution sane: longest side at most 1920 px. */
+    private fun safeTargetHeight(project: MediaProject): Int {
+        val landscape = project.width >= project.height
+        val cap = if (landscape) 1080 else 1920
+        return project.height.coerceIn(240, cap)
     }
 
     fun cancel() {

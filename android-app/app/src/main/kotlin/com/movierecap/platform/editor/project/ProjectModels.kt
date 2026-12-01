@@ -15,6 +15,8 @@ data class SubtitleStyle(
     val posX: Float = 0f,             // -1..1, 0 = center of the safe area
     val posY: Float = 0f,             // -1..1, 0 = baseline position
     val bold: Boolean = true,
+    val fontFamily: String = "default", // default | serif | monospace | condensed
+    val overlayArgb: Long = 0x00000000, // subtitle background box; 0 = none
 )
 
 /** A media clip placed on the project timeline. `kind` is one of

@@ -43,7 +43,11 @@ class VideoExportPipeline {
             .build()
 
     /** Assembles the composition for [timeline]; throws when no video scenes exist. */
-    fun buildComposition(timeline: PreviewTimeline, targetHeight: Int = 1920): Composition {
+    fun buildComposition(
+        timeline: PreviewTimeline,
+        targetHeight: Int = 1920,
+        burnSubtitles: Boolean = ENABLE_SUBTITLE_TEXT_OVERLAY,
+    ): Composition {
         // One edited media item per enabled scene, in timeline start order.
         val items = timeline.scenes
             .sortedBy { it.startMs }
@@ -56,7 +60,7 @@ class VideoExportPipeline {
                     .apply { if (scene.trimOutMs > scene.trimInMs) setClipEndPositionMs(scene.trimOutMs) }
                     .build()
                 val videoEffects = mutableListOf<androidx.media3.common.Effect>(Presentation.createForHeight(targetHeight))
-                if (ENABLE_SUBTITLE_TEXT_OVERLAY && timeline.subtitles.isNotEmpty()) {
+                if (burnSubtitles && timeline.subtitles.isNotEmpty()) {
                     videoEffects.add(OverlayEffect(listOf(SubtitleTextOverlay(scene.startMs, scene.endMs, timeline.subtitles))))
                 }
                 EditedMediaItem.Builder(mediaItem)

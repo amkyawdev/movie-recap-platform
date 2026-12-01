@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
@@ -372,6 +375,7 @@ fun EditorWorkContent(
                     subtitles = project.subtitles,
                     subtitleStyle = project.subtitleStyle,
                     timelineStartMs = playedClips.minOfOrNull { it.startMs } ?: 0L,
+                    videoAspect = project.width.toFloat() / project.height.coerceAtLeast(1).toFloat(),
                 )
             }
             val tools: @Composable (Modifier) -> Unit = { modifier ->
@@ -684,18 +688,75 @@ fun SubtitleEditorContent(
             }
         }
 
-        Text("Style · ${style.fontSizeSp}sp", style = MaterialTheme.typography.labelMedium)
+        Text("Size · ${style.fontSizeSp}sp", style = MaterialTheme.typography.labelMedium)
         Slider(
             value = style.fontSizeSp.toFloat(),
             onValueChange = { onStyle(style.copy(fontSizeSp = it.toInt())) },
             valueRange = 12f..64f,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            listOf("bottom" to "Bottom", "center" to "Center", "top" to "Top").forEach { (k, label) ->
-                ToolButton(label, onClick = { onStyle(style.copy(alignment = k)) })
+
+        Text("Colour", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            listOf(
+                0xFFFFFFFF, // white
+                0xFFFFEB3B, // yellow
+                0xFF80DEEA, // cyan
+                0xFF00E676, // green
+                0xFFFF6B8B, // red
+                0xFF000000, // black
+            ).forEach { argb ->
+                ColourSwatch(argb = argb, selected = style.colorArgb == argb) {
+                    onStyle(style.copy(colorArgb = argb))
+                }
             }
         }
+
+        Text("Background box", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            ToolButton("None", onClick = { onStyle(style.copy(overlayArgb = 0L)) }, primary = style.overlayArgb == 0L)
+            ToolButton("Dark 60%", onClick = { onStyle(style.copy(overlayArgb = 0x99000000)) }, primary = style.overlayArgb == 0x99000000)
+            ToolButton("Dark 85%", onClick = { onStyle(style.copy(overlayArgb = 0xD9000000)) }, primary = style.overlayArgb == 0xD9000000)
+            ToolButton("Light 70%", onClick = { onStyle(style.copy(overlayArgb = 0xB3FFFFFF)) }, primary = style.overlayArgb == 0xB3FFFFFF)
+        }
+
+        Text("Font", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            listOf("default" to "Default", "serif" to "Serif", "monospace" to "Mono", "condensed" to "Condensed").forEach { (k, label) ->
+                ToolButton(label, onClick = { onStyle(style.copy(fontFamily = k)) }, primary = style.fontFamily == k)
+            }
+        }
+
+        Text("Position", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            listOf("top" to "Top", "center" to "Center", "bottom" to "Bottom").forEach { (k, label) ->
+                ToolButton(label, onClick = { onStyle(style.copy(alignment = k)) }, primary = style.alignment == k)
+            }
+        }
+        Text("Move", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            ToolButton("←", onClick = { onStyle(style.copy(posX = (style.posX - 0.05f).coerceIn(-1f, 1f))) })
+            ToolButton("→", onClick = { onStyle(style.copy(posX = (style.posX + 0.05f).coerceIn(-1f, 1f))) })
+            ToolButton("↑", onClick = { onStyle(style.copy(posY = (style.posY - 0.05f).coerceIn(-1f, 1f))) })
+            ToolButton("↓", onClick = { onStyle(style.copy(posY = (style.posY + 0.05f).coerceIn(-1f, 1f))) })
+            ToolButton("Reset", onClick = { onStyle(style.copy(posX = 0f, posY = 0f)) })
+        }
     }
+}
+
+@Composable
+private fun ColourSwatch(argb: Long, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color(argb))
+            .border(
+                width = if (selected) 3.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                shape = CircleShape,
+            )
+            .clickable(onClick = onClick),
+    )
 }
 
 @Composable
