@@ -14,11 +14,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -96,27 +98,53 @@ private val LightColors = lightColorScheme(
  * system Myanmar fallback is used.
  */
 /**
+ * Application font.
+ *
+ * If a licensed "Anthropic Sans" file is placed in `app/src/main/assets/fonts/`
+ * (ttf or otf; woff2 must be converted), it is used automatically and nothing
+ * else needs to change. Otherwise the bundled Inter (SIL OFL) is used, which is
+ * the closest free geometric grotesque.
+ */
+private val ANTHROPIC_CANDIDATES = listOf(
+    "fonts/AnthropicSans.ttf",
+    "fonts/anthropic_sans.ttf",
+    "fonts/AnthropicSans.otf",
+    "fonts/anthropic_sans.otf",
+)
+
+@Composable
+private fun appFontFamily(): FontFamily {
+    val context = LocalContext.current
+    return remember(context) {
+        val asset = ANTHROPIC_CANDIDATES.firstOrNull { path ->
+            runCatching { context.assets.open(path).close() }.isSuccess
+        }
+        if (asset != null) FontFamily(Font(asset, context.assets)) else InterFontFamily
+    }
+}
+
+/**
  * Inter (SIL Open Font License) — a clean geometric grotesque in the spirit of
  * the font Claude uses, bundled so the UI does not fall back to Roboto.
  */
-private val AppFontFamily = FontFamily(
+private val InterFontFamily = FontFamily(
     Font(R.font.inter, weight = FontWeight.Normal),
     Font(R.font.inter, weight = FontWeight.Medium),
     Font(R.font.inter, weight = FontWeight.SemiBold),
     Font(R.font.inter, weight = FontWeight.Bold),
 )
 
-private val AppTypography: Typography = run {
+private fun appTypography(family: FontFamily): Typography {
     val base = Typography()
     fun TextStyle.spacious() = copy(
-        fontFamily = AppFontFamily,
+        fontFamily = family,
         lineHeight = fontSize * 1.45f,
         lineHeightStyle = LineHeightStyle(
             alignment = LineHeightStyle.Alignment.Center,
             trim = LineHeightStyle.Trim.None,
         ),
     )
-    Typography(
+    return Typography(
         displayLarge = base.displayLarge.spacious(),
         displayMedium = base.displayMedium.spacious(),
         displaySmall = base.displaySmall.spacious(),
@@ -212,7 +240,7 @@ fun MovieRecapTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         shapes = AppShapes,
-        typography = AppTypography,
+        typography = appTypography(appFontFamily()),
         content = content,
     )
 }

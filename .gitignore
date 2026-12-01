@@ -44,3 +44,7 @@ Thumbs.db
 
 # --- Kotlin daemon / caches ---
 .kotlin/
+
+# Bundled TTS model voices (185 MB each, GitHub rejects files >100 MB)
+android-app/app/src/main/assets/nara/*/encoder.onnx
+android-app/app/src/main/assets/nara/*/decoder.onnx

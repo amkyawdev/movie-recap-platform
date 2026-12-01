@@ -14,9 +14,22 @@ import java.util.concurrent.TimeUnit
  * (185 MB per voice); it is fetched once from HuggingFace and kept in the app's
  * files directory, so afterwards synthesis is fully offline.
  */
-class NaraModelStore(context: Context) {
+class NaraModelStore(private val context: Context) {
 
     private val root = File(context.filesDir, "nara")
+
+    /**
+     * Voices shipped inside the APK (assets/nara/<voice>/...) are copied out on
+     * first use instead of being downloaded, so a bundled voice works with no
+     * network at all.
+     */
+    private fun copyFromAssets(voiceId: String, f: NaraModelFile, target: File): Boolean =
+        runCatching {
+            context.assets.open("nara/$voiceId/${f.fileName}").use { input ->
+                target.outputStream().use { out -> input.copyTo(out) }
+            }
+            target.length() >= f.minBytes
+        }.getOrDefault(false)
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -49,6 +62,13 @@ class NaraModelStore(context: Context) {
             val target = file(voiceId, f)
             target.parentFile?.mkdirs()
             val partial = File(target.parentFile, "${target.name}.part")
+            // Bundled voice: copy from assets, no download.
+            if (copyFromAssets(voiceId, f, partial) && partial.renameTo(target)) {
+                doneBytes += expectedBytes(f)
+                onProgress((doneBytes.toFloat() / totalBytes).coerceIn(0f, 1f))
+                continue
+            }
+            partial.delete()
             val request = Request.Builder().url(NaraVoices.url(voiceId, f)).build()
             try {
                 http.newCall(request).execute().use { response ->
@@ -83,6 +103,11 @@ class NaraModelStore(context: Context) {
         onProgress(if (ok) 1f else 0f)
         ok
     }
+
+    /** True when the voice ships inside the APK (no download needed). */
+    fun isBundled(voiceId: String): Boolean = runCatching {
+        context.assets.list("nara/$voiceId")?.isNotEmpty() == true
+    }.getOrDefault(false)
 
     fun delete(voiceId: String) {
         voiceDir(voiceId).deleteRecursively()
