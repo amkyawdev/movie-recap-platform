@@ -43,6 +43,11 @@ android {
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "API_VERSION", "\"/api/v1\"")
         buildConfigField("String", "BG_IMAGE_URL", "\"$bgImageUrl\"")
+
+        ndk {
+            // onnxruntime ships ~12 MB per ABI; phones are arm64.
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -131,6 +136,9 @@ dependencies {
 
     // WebView live preview
     implementation("androidx.webkit:webkit:1.11.0")
+
+    // On-device neural TTS (Nara Mini v1, Apache-2.0): ONNX Runtime.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     // Remote background image (CDN) — optional, gradient fallback
     implementation("io.coil-kt:coil-compose:2.7.0")
