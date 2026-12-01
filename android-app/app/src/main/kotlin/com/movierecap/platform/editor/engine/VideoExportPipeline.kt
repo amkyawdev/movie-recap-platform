@@ -13,7 +13,9 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import com.movierecap.platform.editor.PreviewTimeline
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,10 +38,21 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 @OptIn(UnstableApi::class)
 class VideoExportPipeline {
 
-    /** Builds a standalone [Transformer] so a controller can poll progress and cancel it. */
+    /**
+     * Builds a standalone [Transformer] so a controller can poll progress and
+     * cancel it. The H.264 encoder is pinned to a bitrate suited to the export
+     * size, which keeps encoding fast and the file small.
+     */
     fun buildTransformer(context: Context): Transformer =
         Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setEncoderFactory(
+                DefaultEncoderFactory.Builder(context)
+                    .setRequestedVideoEncoderSettings(
+                        VideoEncoderSettings.Builder().setBitrate(VIDEO_BITRATE).build(),
+                    )
+                    .build(),
+            )
             .build()
 
     /** Assembles the composition for [timeline]; throws when no video scenes exist. */
@@ -47,6 +60,7 @@ class VideoExportPipeline {
         timeline: PreviewTimeline,
         targetHeight: Int = 1920,
         burnSubtitles: Boolean = ENABLE_SUBTITLE_TEXT_OVERLAY,
+        normalizeResolution: Boolean = true,
     ): Composition {
         // One edited media item per enabled scene, in timeline start order.
         val items = timeline.scenes
@@ -59,7 +73,11 @@ class VideoExportPipeline {
                     .setClipStartPositionMs(scene.trimInMs)
                     .apply { if (scene.trimOutMs > scene.trimInMs) setClipEndPositionMs(scene.trimOutMs) }
                     .build()
-                val videoEffects = mutableListOf<androidx.media3.common.Effect>(Presentation.createForHeight(targetHeight))
+                // Presentation is a full-frame GL pass; only add it when the
+                // resolution actually has to be normalised (capped export or
+                // mixed clip sizes), otherwise the export runs faster.
+                val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+                if (normalizeResolution) videoEffects.add(Presentation.createForHeight(targetHeight))
                 if (burnSubtitles && timeline.subtitles.isNotEmpty()) {
                     videoEffects.add(OverlayEffect(listOf(SubtitleTextOverlay(scene.startMs, scene.endMs, timeline.subtitles))))
                 }
@@ -125,5 +143,8 @@ class VideoExportPipeline {
          * avoid silently corrupting exports until confirmed on hardware.
          */
         const val ENABLE_SUBTITLE_TEXT_OVERLAY = true
+
+        /** ~8 Mbps is plenty for 1080p H.264 and keeps the encoder fast. */
+        const val VIDEO_BITRATE = 8_000_000
     }
 }

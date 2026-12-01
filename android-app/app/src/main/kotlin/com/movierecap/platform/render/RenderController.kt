@@ -101,7 +101,13 @@ class RenderController(
                     throw IllegalStateException("This project has no video clips to render.")
                 }
                 val transformer = pipeline.buildTransformer(context)
-                val composition = pipeline.buildComposition(timeline, safeTargetHeight(project))
+                val targetHeight = safeTargetHeight(project)
+                val needsNormalize = project.height > targetHeight
+                val composition = pipeline.buildComposition(
+                    timeline,
+                    targetHeight,
+                    normalizeResolution = needsNormalize,
+                )
                 stateMachine.running()
 
                 val holder = ProgressHolder()
@@ -115,19 +121,43 @@ class RenderController(
 
                 try {
                     pipeline.export(transformer, composition, outputPath)
-                } catch (burnIn: Exception) {
-                    // The GPU subtitle burn-in is not available on every device.
-                    // Retry once without it so the user still gets an MP4 (the
-                    // project's SRT can be exported separately).
-                    if (timeline.subtitles.isEmpty()) throw burnIn
+                } catch (first: Exception) {
+                    // Progressive fallbacks so an export always lands:
+                    //   1. normalise the resolution (mixed clip sizes),
+                    //   2. drop the GPU subtitle burn-in (device without the
+                    //      overlay), which still exports video + voice.
                     poller.cancel()
-                    val retryTransformer = pipeline.buildTransformer(context)
-                    val retryComposition = pipeline.buildComposition(
-                        timeline,
-                        safeTargetHeight(project),
-                        burnSubtitles = false,
-                    )
-                    pipeline.export(retryTransformer, retryComposition, outputPath)
+                    val attempts = buildList {
+                        if (!needsNormalize) {
+                            add(Triple(true, true, "normalise"))
+                        }
+                        if (timeline.subtitles.isNotEmpty()) {
+                            add(Triple(false, true, "no-subtitles"))
+                        }
+                    }
+                    if (attempts.isEmpty()) throw first
+                    var last: Exception = first
+                    var exported = false
+                    for ((burn, normalize, _) in attempts) {
+                        val retry = runCatching {
+                            pipeline.export(
+                                pipeline.buildTransformer(context),
+                                pipeline.buildComposition(
+                                    timeline,
+                                    targetHeight,
+                                    burnSubtitles = burn,
+                                    normalizeResolution = normalize,
+                                ),
+                                outputPath,
+                            )
+                        }
+                        if (retry.isSuccess) {
+                            exported = true
+                            break
+                        }
+                        last = retry.exceptionOrNull() as? Exception ?: last
+                    }
+                    if (!exported) throw last
                 }
                 poller.cancel()
                 stateMachine.complete(outputPath)
@@ -141,7 +171,8 @@ class RenderController(
                         "MovieRender_${System.currentTimeMillis()}.mp4",
                     )
                 }.getOrNull()
-                addRecord(project, "COMPLETED", started, outputUri = (saved ?: Uri.fromFile(File(outputPath))).toString())
+                val location = saved?.toString() ?: Uri.fromFile(File(outputPath)).toString()
+                addRecord(project, "COMPLETED", started, outputUri = location)
             } catch (ce: CancellationException) {
                 stateMachine.cancel()
                 addRecord(project, "CANCELLED", started)

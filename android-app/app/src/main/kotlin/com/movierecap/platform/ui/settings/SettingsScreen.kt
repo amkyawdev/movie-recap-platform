@@ -292,7 +292,7 @@ fun SettingsContent(
         Text("About", style = MaterialTheme.typography.titleMedium)
         SectionCard {
             Text(
-                "Movie Render Studio build ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) — native Android (Media3 Transformer) renderer.",
+                "Movie Render Studio build ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) — Inter UI font — native Android (Media3 Transformer) renderer.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(

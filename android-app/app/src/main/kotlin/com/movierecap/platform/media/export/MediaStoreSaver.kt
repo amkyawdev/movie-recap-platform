@@ -15,13 +15,19 @@ import java.io.File
  */
 object MediaStoreSaver {
 
+    /**
+     * Publishes the render. Tries the shared MediaStore first (Gallery), then
+     * the app's external Movies folder (visible in Files → Android/data/...),
+     * and finally the app-private file — so a completed render is never lost
+     * because one storage route is unavailable on a given OEM build.
+     */
     fun saveVideo(context: Context, file: File, displayName: String): Uri? {
         if (!file.exists() || file.length() == 0L) return null
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveViaMediaStore(context, file, displayName)
-        } else {
-            saveToExternalMovies(context, file, displayName)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveViaMediaStore(context, file, displayName)?.let { return it }
         }
+        saveToExternalMovies(context, file, displayName)?.let { return it }
+        return runCatching { Uri.fromFile(file) }.getOrNull()
     }
 
     private fun saveViaMediaStore(context: Context, file: File, displayName: String): Uri? {

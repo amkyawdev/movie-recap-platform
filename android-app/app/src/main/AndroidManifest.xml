@@ -9,6 +9,8 @@
     <!-- On-demand model/resource download (storage checks happen before use) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- WorkManager background downloads -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />

@@ -3,6 +3,7 @@ package com.movierecap.platform.ui.render
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -185,6 +186,7 @@ fun RenderContent(
                     onClick = onRender,
                     enabled = selected != null && !state.isActive,
                     primary = true,
+                    modifier = Modifier.weight(1f),
                 )
                 if (state.isActive) {
                     ToolButton(stringResource(R.string.action_cancel), onClick = onCancel)
@@ -273,14 +275,22 @@ private fun StatusCard(
         Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.isActive) {
-                    if (state.phase == RenderPhase.RUNNING) {
-                        CircularProgressIndicator(
-                            progress = { state.progress / 100f },
-                            modifier = Modifier.size(44.dp),
-                            strokeWidth = 4.dp,
-                        )
-                    } else {
-                        CircularProgressIndicator(modifier = Modifier.size(44.dp), strokeWidth = 4.dp)
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(96.dp)) {
+                        if (state.phase == RenderPhase.RUNNING) {
+                            CircularProgressIndicator(
+                                progress = { state.progress / 100f },
+                                modifier = Modifier.size(96.dp),
+                                strokeWidth = 7.dp,
+                            )
+                            Text(
+                                "${state.progress}%",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            CircularProgressIndicator(modifier = Modifier.size(96.dp), strokeWidth = 7.dp)
+                            Text("…", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                     Spacer(Modifier.width(Spacing.md))
                 }
@@ -326,6 +336,11 @@ private fun StatusCard(
                         Text(if (showOutputPath) "Hide details" else "Show details")
                     }
                 }
+                Text(
+                    "Saved to Gallery → Movies → MovieRenderStudio (or Files → Android/data/com.movierecap.platform/files/Movies).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (showOutputPath) {
                     Text(state.outputPath.orEmpty(), style = MaterialTheme.typography.labelSmall)
                 }
