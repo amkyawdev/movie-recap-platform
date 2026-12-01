@@ -73,7 +73,22 @@ class VideoExportPipeline {
                     .build()
             }
         check(items.isNotEmpty()) { "No available video scenes to export" }
-        return Composition.Builder(EditedMediaItemSequence(items)).build()
+        val videoSequence = EditedMediaItemSequence(items)
+
+        // Narration / music / sfx: a parallel audio sequence so the exported MP4
+        // actually contains the generated voice, not just the video's own audio.
+        val audioItems = timeline.audio
+            .sortedBy { it.startMs }
+            .mapNotNull { track ->
+                val src = track.src ?: return@mapNotNull null
+                EditedMediaItem.Builder(MediaItem.fromUri(src)).build()
+            }
+
+        val sequences = buildList {
+            add(videoSequence)
+            if (audioItems.isNotEmpty()) add(EditedMediaItemSequence(audioItems))
+        }
+        return Composition.Builder(sequences).build()
     }
 
     /** Runs an existing [transformer] to [outputPath], completing/cancelling the coroutine. */

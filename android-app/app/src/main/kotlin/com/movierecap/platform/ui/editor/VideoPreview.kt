@@ -1,8 +1,10 @@
 package com.movierecap.platform.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -115,18 +116,28 @@ fun VideoSequencePreview(
                 color = MaterialTheme.colorScheme.tertiary,
             )
         } else {
-            Box(
-                Modifier
-                    .aspectRatio(aspect)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black),
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = false } },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (activeCue != null) {
-                    SubtitleOverlay(cue = activeCue, style = subtitleStyle)
+                // The picture keeps its own aspect ratio and the transport sits
+                // BELOW it, so no control ever covers the movie.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .aspectRatio(aspect, matchHeightConstraintsFirst = true)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black),
+                ) {
+                    AndroidView(
+                        factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = false } },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (activeCue != null) {
+                        SubtitleOverlay(cue = activeCue, style = subtitleStyle)
+                    }
                 }
                 PlayerControls(
                     playing = playing,
@@ -146,7 +157,6 @@ fun VideoSequencePreview(
                         positionMs = target
                     },
                     onSeekTo = { ms -> player.seekTo(ms); positionMs = ms },
-                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }
@@ -167,39 +177,33 @@ private fun PlayerControls(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0x99000000))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { onSeekBy(-SEEK_STEP_MS) }) {
-            Icon(Icons.Filled.Replay5, contentDescription = "Back 5 seconds", tint = Color.White)
+            Icon(Icons.Filled.Replay5, contentDescription = "Back 5 seconds", tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = onTogglePlay) {
             Icon(
                 imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = if (playing) "Pause preview" else "Play preview",
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
         IconButton(onClick = { onSeekBy(SEEK_STEP_MS) }) {
-            Icon(Icons.Filled.Forward5, contentDescription = "Forward 5 seconds", tint = Color.White)
+            Icon(Icons.Filled.Forward5, contentDescription = "Forward 5 seconds", tint = MaterialTheme.colorScheme.onSurface)
         }
         val max = maxOf(durationMs, 1L)
         Slider(
             value = positionMs.coerceIn(0L, max).toFloat(),
             onValueChange = { onSeekTo(it.toLong()) },
             valueRange = 0f..max.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color(0x66FFFFFF),
-            ),
             modifier = Modifier.weight(1f),
         )
         Text(
             text = "${formatClock(positionMs)} / ${formatClock(durationMs)}",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 6.dp, end = 4.dp),
         )
     }
