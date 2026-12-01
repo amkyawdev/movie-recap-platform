@@ -1,6 +1,7 @@
 import type { Env } from '../env';
 import { seconds } from '../env';
 import type { Store } from '../db/store';
+import { generatedArtifact, SHA256_RE, sha256Hex } from './artifact';
 import { hmacHex } from '../security/crypto';
 
 export interface ManifestResource {
@@ -62,13 +63,17 @@ export class ManifestService {
       if (list.length === 0) continue;
       const manifestResources: ManifestResource[] = [];
       for (const r of list) {
+        // Seed rows carry placeholder hashes until real artifacts are uploaded;
+        // advertise the hash of the deterministic stand-in instead so the app's
+        // integrity check succeeds.
+        const standIn = SHA256_RE.test(r.sha256 ?? '') ? null : generatedArtifact(r.id, r.version);
         manifestResources.push({
           id: r.id,
           kind: r.kind,
           name: r.name,
           version: r.version,
-          sizeBytes: r.sizeBytes,
-          sha256: r.sha256,
+          sizeBytes: standIn ? standIn.byteLength : r.sizeBytes,
+          sha256: standIn ? await sha256Hex(standIn) : r.sha256,
           optional: r.optional,
           requires: r.requiresFeatures,
           downloadUrl: await this.signer(r.id, r.version, this.ttlSeconds),

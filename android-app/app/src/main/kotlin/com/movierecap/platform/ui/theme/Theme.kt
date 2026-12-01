@@ -22,6 +22,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -92,9 +95,21 @@ private val LightColors = lightColorScheme(
  * height and no top/bottom trimming; the platform font family is kept so the
  * system Myanmar fallback is used.
  */
+/**
+ * Inter (SIL Open Font License) — a clean geometric grotesque in the spirit of
+ * the font Claude uses, bundled so the UI does not fall back to Roboto.
+ */
+private val AppFontFamily = FontFamily(
+    Font(R.font.inter, weight = FontWeight.Normal),
+    Font(R.font.inter, weight = FontWeight.Medium),
+    Font(R.font.inter, weight = FontWeight.SemiBold),
+    Font(R.font.inter, weight = FontWeight.Bold),
+)
+
 private val AppTypography: Typography = run {
     val base = Typography()
     fun TextStyle.spacious() = copy(
+        fontFamily = AppFontFamily,
         lineHeight = fontSize * 1.45f,
         lineHeightStyle = LineHeightStyle(
             alignment = LineHeightStyle.Alignment.Center,

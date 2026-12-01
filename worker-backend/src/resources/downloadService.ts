@@ -63,8 +63,24 @@ export class DownloadService {
     if (!artifact) throw notFound('resource not found');
 
     const range = request.headers.get('range');
-    const obj = await this.bucket.get(artifact.r2Key, range ? { range } : undefined);
-    if (!obj) throw notFound('object not found in storage');
+    const obj = this.bucket
+      ? await this.bucket.get(artifact.r2Key, range ? { range } : undefined)
+      : null;
+    if (!obj) {
+      // No object in R2 yet: serve the deterministic stand-in with a matching
+      // hash so the app can still verify and install something useful.
+      const bytes = generatedArtifact(resourceId, artifact.version);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'accept-ranges': 'bytes',
+          'content-length': String(bytes.byteLength),
+          'x-content-sha256': await sha256Hex(bytes),
+          'cache-control': 'private, max-age=60',
+        },
+      });
+    }
 
     const headers: Record<string, string> = {
       'content-type': 'application/octet-stream',

@@ -16,12 +16,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +53,9 @@ import com.movierecap.platform.ui.theme.ToolButton
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 
 /**
  * Render page: pick a local project, export it with the native Media3
@@ -252,14 +261,45 @@ private fun StatusCard(
     showOutputPath: Boolean,
     onToggleOutputPath: () -> Unit,
 ) {
+    // Waiting animation: a pulsing label while the exporter warms up, plus the
+    // spinning indicator below.
+    val pulse by rememberInfiniteTransition(label = "render-wait").animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "render-wait-alpha",
+    )
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(
-                "${state.phase.label()} · ${state.projectName ?: "idle"}",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (state.phase == RenderPhase.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-            Text(state.message ?: state.error ?: "Waiting…", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.isActive) {
+                    if (state.phase == RenderPhase.RUNNING) {
+                        CircularProgressIndicator(
+                            progress = { state.progress / 100f },
+                            modifier = Modifier.size(44.dp),
+                            strokeWidth = 4.dp,
+                        )
+                    } else {
+                        CircularProgressIndicator(modifier = Modifier.size(44.dp), strokeWidth = 4.dp)
+                    }
+                    Spacer(Modifier.width(Spacing.md))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        state.phase.label() + (state.projectName?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (state.phase == RenderPhase.FAILED) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        state.message ?: state.error ?: "Waiting…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.isActive) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = pulse)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             if (state.isActive) {
                 if (state.phase == RenderPhase.RUNNING) {
                     LinearProgressIndicator(
@@ -267,12 +307,12 @@ private fun StatusCard(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Progress ${state.progress}% · output ${formatSize(outputBytes)}",
+                        "${state.progress}% · output ${formatSize(outputBytes)}",
                         style = MaterialTheme.typography.labelMedium,
                     )
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text("Preparing…", style = MaterialTheme.typography.labelMedium)
+                    Text("Preparing the exporter…", style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (state.phase == RenderPhase.COMPLETED) {

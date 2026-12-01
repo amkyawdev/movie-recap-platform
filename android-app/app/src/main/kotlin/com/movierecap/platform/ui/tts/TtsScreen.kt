@@ -206,6 +206,12 @@ fun TtsScreen(
         if (p is VoiceCatalogProvider) {
             runCatching { p.voices() }.onSuccess { catalog = it }
         }
+        // Always land on a usable voice: the provider's Burmese voice when it
+        // has one, otherwise the first installed voice (clearly labelled in the
+        // list), so Generate never fails with "pick a speaker voice first".
+        if (voiceId == null) {
+            voiceId = voices.firstOrNull()?.id ?: catalog.firstOrNull()?.id
+        }
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -245,7 +251,7 @@ fun TtsScreen(
         } else if (text.isBlank()) {
             error = "Type or import some text first."
         } else if (chosenVoice.isNullOrBlank()) {
-            error = "Pick a speaker voice first."
+            error = "No speaker voice is available. Install a Burmese voice (button above) or pick one from the list."
         } else {
             busy = true
             error = null

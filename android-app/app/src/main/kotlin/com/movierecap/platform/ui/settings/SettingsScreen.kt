@@ -281,6 +281,11 @@ fun SettingsContent(
         Text("Active user", style = MaterialTheme.typography.titleMedium)
         SectionCard {
             Text(userLabel, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "Status is read-only on the app — account activation and suspension are managed by the admin bot.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             ToolButton("Manage account & sessions", onClick = onOpenAccount, modifier = Modifier.fillMaxWidth())
         }
 
