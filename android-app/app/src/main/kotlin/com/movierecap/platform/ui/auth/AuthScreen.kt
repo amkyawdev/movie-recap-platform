@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Auth: register (username+gmail -> PENDING admin approval, no email/OTP) and
- * login (gmail -> single-use code delivered to the ADMIN bot; user asks the
+ * login (gmail -> code delivered to the ADMIN bot; user asks the
  * admin for it). A "Contact admin" link is on both pages and opens the
  * operator's TikTok.
  */

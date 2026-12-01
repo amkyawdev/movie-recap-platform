@@ -87,10 +87,10 @@ export class Router {
     }
     if (path === '/api/v1/auth/login' && method === 'POST') {
       const body = (await readJson(request)) as { email?: string };
-      // No email/OTP: single-use code delivered to the ADMIN bot only. The user
+      // No email/OTP: a code delivered to the ADMIN bot only. The user
       // must ask the admin for it (admin-gated login).
       const res = await this.deps.auth.issueLoginCode(body?.email ?? '', requestIp(request));
-      return json({ ok: true, email: res.email, message: 'A single-use code was sent to the admin bot. Ask the admin for it.' });
+      return json({ ok: true, email: res.email, message: 'A code was sent to the admin bot. Ask the admin for it.' });
     }
     if (path === '/api/v1/auth/verify-login' && method === 'POST') {
       const body = (await readJson(request)) as { email?: string; code?: string; deviceId?: string; deviceName?: string };

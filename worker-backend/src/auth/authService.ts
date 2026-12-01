@@ -20,7 +20,7 @@ export interface AuthResult {
 /** Hooks the worker wires to Telegram so no email/domain is needed. */
 export interface AuthHooks {
   onNewRegistration?: (userId: number, email: string) => Promise<void>;
-  /** A single-use login code was issued; deliver it ONLY to the admin bot. */
+  /** A login code was issued; deliver it ONLY to the admin bot. */
   onLoginCode?: (userId: number, email: string, code: string) => Promise<void>;
 }
 
@@ -135,9 +135,9 @@ export class AuthService {
   }
 
   /**
-   * Login WITHOUT email-OTP: generates a single-use code delivered ONLY to the
-   * Telegram bot (admin). The user must ask the admin for the code — there is
-   * no auto code sent to the user, and no email.
+   * Login WITHOUT email-OTP: generates a login code delivered ONLY to the
+   * Telegram bot (admin). The code is reusable until it expires (see
+   * verifyLoginCode). There is no auto code sent to the user, and no email.
    */
   async issueLoginCode(emailRaw: string, ip: string | null): Promise<{ userId: number; email: string }> {
     const email = this.normalize(emailRaw);
@@ -156,7 +156,11 @@ export class AuthService {
     return { userId: user.id, email };
   }
 
-  /** Verifies a single-use login code (delivered via the bot) and opens a session. */
+  /**
+   * Verifies a login code (delivered via the bot) and opens a session.
+   * The code stays valid until it expires: it is NOT consumed on first use, so
+   * the same code can log in again (e.g. a second device) within its TTL.
+   */
   async verifyLoginCode(opts: {
     email: string; code: string; deviceId: string; deviceName: string | null;
     ip: string | null; userAgent: string | null;
@@ -165,11 +169,9 @@ export class AuthService {
     const codeHash = await sha256Hex(`otp:${opts.code}`);
     const record = await this.store.findOneTimeCode('login', codeHash);
     if (!record) throw badRequest('Invalid or expired code');
-    if (record.consumedAt) throw badRequest('Code already used. Ask the admin for a new one.');
     if (new Date(record.expiresAt).getTime() < this.now().getTime()) throw badRequest('Invalid or expired code');
     const user = record.userId ? await this.store.findUserById(record.userId) : null;
     if (!user || user.status !== 'active') throw forbidden('Account is not active.');
-    await this.store.consumeOneTimeCode(record.id, this.iso(this.now()));
     await this.store.setLastLogin(user.id, this.iso(this.now()));
     const session = await this.createSession(user.id, { deviceId: opts.deviceId, deviceName: opts.deviceName, ip: opts.ip, userAgent: opts.userAgent });
     await this.audit.log({ event: 'login', actorUserId: user.id, subjectUserId: user.id, metadata: { device: opts.deviceName, sessionId: session.sessionId }, ip: opts.ip, now: this.now() });

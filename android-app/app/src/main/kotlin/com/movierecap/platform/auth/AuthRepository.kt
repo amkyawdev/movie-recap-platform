@@ -21,7 +21,7 @@ class AuthRepository(
     private val tokenStore: TokenStore,
 ) {
     // ---- OTP ---------------------------------------------------------------
-    /** Login step 1: requests a single-use code delivered to the ADMIN bot only. */
+    /** Login step 1: requests a login code delivered to the ADMIN bot only. */
     suspend fun requestOtp(email: String): OtpResponse {
         val res = client.post("/auth/login", Json.json.encodeToString(OtpRequest(email)))
         res.use { body ->
@@ -38,7 +38,7 @@ class AuthRepository(
         }
     }
 
-    /** Login step 2: verifies the single-use code the user got from the admin. */
+    /** Login step 2: verifies the code the user got from the admin (reusable until it expires). */
     suspend fun verifyLogin(email: String, code: String, deviceId: String, deviceName: String?): AuthResult {
         val res = client.post(
             "/auth/verify-login",
