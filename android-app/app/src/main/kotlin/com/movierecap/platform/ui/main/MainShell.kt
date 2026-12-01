@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.movierecap.platform.R
 import com.movierecap.platform.di.AppContainer
 import com.movierecap.platform.ui.dashboard.DashboardScreen
@@ -79,7 +80,7 @@ fun MainShell(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(containerColor = Color(0x14FFFFFF), tonalElevation = 0.dp) {
                 tabs.forEachIndexed { index, item ->
                     NavigationBarItem(
                         selected = tab == index,

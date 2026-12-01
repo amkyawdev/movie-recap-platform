@@ -37,11 +37,11 @@ import com.movierecap.platform.core.settings.ThemeMode
 // Movie Render Studio visual direction: deep-purple cinematic surfaces with
 // neon-violet / magenta accents (matches the supplied film-strip background).
 val Background = Color(0xFF0B0614)
-val Surface = Color(0xFF161022)
-val SurfaceHigh = Color(0xFF211633)
-val Accent = Color(0xFFA855F7)        // neon violet
-val AccentNeon = Color(0xFFC084FC)    // light violet
-val AccentDim = Color(0xFF6D28D9)     // deep violet
+val Surface = Color(0xFF150B26)
+val SurfaceHigh = Color(0xFF241041)
+val Accent = Color(0xFFB47CFF)        // neon violet
+val AccentNeon = Color(0xFFE9C7FF)    // light violet
+val AccentDim = Color(0xFF7C1FFF)     // deep neon violet
 val Online = Color(0xFF00E676)
 val TextPrimary = Color(0xFFF3E8FF)
 val TextSecondary = Color(0xFFB9A7D0)
@@ -182,7 +182,7 @@ private val AppShapes = Shapes(
 fun AppBackground(content: @Composable () -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val gradient = if (dark) {
-        Brush.verticalGradient(listOf(Color(0xFF0B0614), Color(0xFF1A0B2E), Color(0xFF0B0614)))
+        Brush.verticalGradient(listOf(Color(0xFF08030F), Color(0xFF1B0636), Color(0xFF08030F)))
     } else {
         Brush.verticalGradient(listOf(BackgroundLight, SurfaceHighLight, BackgroundLight))
     }
