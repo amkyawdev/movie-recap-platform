@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,29 +16,28 @@ import com.movierecap.platform.ui.theme.Spacing
 import com.movierecap.platform.ui.theme.ToolButton
 
 /**
- * Shown instead of the app shell when the dependency container fails to build.
- * Previously that failure killed the process ("keeps stopping") with no way to
- * see why; now the message is on screen, copyable, and also written to the
- * crash log that Settings → About can share.
+ * Shown instead of the app shell when something fails before the UI is usable
+ * (container construction, a previous crash, a composition error). The message
+ * is on screen and copyable, so a device-only failure can be reported without
+ * adb — "keeps stopping" used to hide this completely.
  */
 @Composable
 fun StartupErrorScreen(
-    error: Throwable?,
-    onRetry: () -> Unit,
+    title: String,
+    details: String,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val details = buildString {
-        appendLine(error?.toString() ?: "Unknown startup error")
-        appendLine()
-        append(error?.stackTraceToString().orEmpty())
-    }
     ScreenColumn(
         contentPadding = PaddingValues(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Text("Startup failed", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
         Text(
-            "The app could not start. Copy the details below and send them to the developer, then tap Try again.",
+            "Copy the details below and send them to the developer, then try again.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(
@@ -56,6 +54,16 @@ fun StartupErrorScreen(
             modifier = Modifier.fillMaxWidth(),
             primary = true,
         )
-        ToolButton("Try again", onClick = onRetry, modifier = Modifier.fillMaxWidth())
+        ToolButton(primaryLabel, onClick = onPrimary, modifier = Modifier.fillMaxWidth())
+        if (secondaryLabel != null && onSecondary != null) {
+            ToolButton(secondaryLabel, onClick = onSecondary, modifier = Modifier.fillMaxWidth())
+        }
     }
+}
+
+/** Human-readable text for a throwable (message + stack trace). */
+fun Throwable.toDetails(): String = buildString {
+    appendLine(toString())
+    appendLine()
+    append(stackTraceToString())
 }

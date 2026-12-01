@@ -1,6 +1,7 @@
 package com.movierecap.platform.di
 
 import android.content.Context
+import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.movierecap.platform.ai.AiClient
 import com.movierecap.platform.auth.AuthRepository
@@ -98,7 +99,7 @@ class AppContainer(context: Context) {
             ResourceVersionManager(registry),
             registry,
             ResourceCleanupManager(appContext),
-            WorkManager.getInstance(appContext),
+            workManager(),
         )
     }
     val bootstrapManager by lazy { BootstrapManager(appContext, resourceManager) }
@@ -135,6 +136,17 @@ class AppContainer(context: Context) {
     // optional and Keystore-backed; without one the UI explains what is missing.
     private val geminiTranslator = GeminiTranslator(apiKeyProvider = { keystorePrefs.get(KeystorePrefs.GEMINI_API_KEY) })
     private val openAiTranslator = OpenAiTranslator(apiKeyProvider = { keystorePrefs.get(KeystorePrefs.OPENAI_API_KEY) })
+
+    /**
+     * WorkManager without androidx.startup: the default initialiser is removed
+     * from the manifest, so the first real use configures it. This keeps a
+     * failing WorkManager out of the app-start path entirely.
+     */
+    private fun workManager(): WorkManager {
+        runCatching { WorkManager.getInstance(appContext) }.getOrNull()?.let { return it }
+        WorkManager.initialize(appContext, Configuration.Builder().build())
+        return WorkManager.getInstance(appContext)
+    }
 
     fun translator(): TextTranslator = TranslatorFactory.resolve(
         geminiKey = keystorePrefs.get(KeystorePrefs.GEMINI_API_KEY),
