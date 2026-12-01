@@ -16,10 +16,12 @@ object NaraVoices {
     private const val BASE = "https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/onnx"
 
     val all: List<NaraVoice> = listOf(
-        NaraVoice("shoon", "Shoon (offline)"),
-        NaraVoice("thazin", "Thazin (offline)"),
-        NaraVoice("ko-banyar", "Ko Banyar (offline)"),
-        NaraVoice("htet-myat", "Htet Myat (offline)"),
+        // Display names are the operator's Burmese personas; the ids stay as the
+        // model's folder names (shoon/thazin/ko-banyar/htet-myat).
+        NaraVoice("shoon", "မြူနှင်းနွယ်"),
+        NaraVoice("thazin", "ကျူးလွန်းသီ"),
+        NaraVoice("ko-banyar", "ဦးလှိုင်ဘွား"),
+        NaraVoice("htet-myat", "စွမ်းနိုင်ဇော်"),
     )
 
     fun url(voiceId: String, file: NaraModelFile): String = "$BASE/$voiceId/${file.fileName}"
